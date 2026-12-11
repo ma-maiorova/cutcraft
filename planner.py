@@ -3,11 +3,11 @@ from copy import deepcopy
 import json
 from pathlib import Path
 from contracts import validate_catalog, validate_plan, validate_review, validate_revision, validate_task, ContractError
-from model_client import chat_json
+from model_client import InvalidModelOutput, chat_json
 
 ROOT = Path(__file__).resolve().parent
 
-def model_plan(task, catalog, plan=None, review=None):
+def model_plan(task, catalog, plan=None, review=None, *, runtime=None):
     validate_task(task)
     validate_catalog(catalog)
     prompt = (ROOT / "prompts/planner.txt").read_text(encoding="utf-8")
@@ -18,18 +18,22 @@ def model_plan(task, catalog, plan=None, review=None):
         validate_plan(plan, catalog)
         validate_review(review, plan)
         payload.update({"plan": plan, "review": review})
-    result = validate_plan(chat_json(prompt, payload, schema=schema, max_tokens=8000, reasoning={"max_tokens": 3000}), catalog)
-    if plan is not None:
-        validate_revision(plan, result, review, catalog)
-    return result
+    result = chat_json(prompt, payload, schema=schema, max_tokens=8000,
+                       reasoning={"max_tokens": 3000}, runtime=runtime)
+    try:
+        if plan is None:
+            return validate_plan(result, catalog)
+        return validate_revision(plan, result, review, catalog)
+    except ContractError as exc:
+        raise InvalidModelOutput(f"Монтажёр вернул некорректный план: {exc}") from None
 
 
 
-def build_plan(task, catalog, *, demo=False):
+def build_plan(task, catalog, *, demo=False, runtime=None):
     validate_task(task)
     validate_catalog(catalog)
     if not demo:
-        return model_plan(task, catalog)
+        return model_plan(task, catalog, runtime=runtime)
     # Демонстрационная заглушка: фиксированный выбор, НЕ вызов LLM.
     return {"schema_version": "1.0", "scenes": [
         {"scene_id": f"scene_{i}", "segment_id": s["segment_id"],
@@ -39,7 +43,7 @@ def build_plan(task, catalog, *, demo=False):
         for i, s in enumerate(catalog["segments"][:3], 1)]}
 
 
-def revise_plan(task, catalog, plan, review, *, demo=False):
+def revise_plan(task, catalog, plan, review, *, demo=False, runtime=None):
     validate_task(task)
     validate_plan(plan, catalog)
     validate_review(review, plan)
@@ -48,7 +52,7 @@ def revise_plan(task, catalog, plan, review, *, demo=False):
     if all(item["decision"] == "accept" for item in review["items"]):
         return deepcopy(plan)  # Не тратить запрос, если всё принято.
     if not demo:
-        return model_plan(task, catalog, plan, review)
+        return model_plan(task, catalog, plan, review, runtime=runtime)
     updated = deepcopy(plan)
     # Только демонстрация передачи замечаний и обновления артефакта.
     by_id = {s["scene_id"]: s for s in updated["scenes"]}

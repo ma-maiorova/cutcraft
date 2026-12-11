@@ -96,8 +96,17 @@ def validate_revision(before, after, review, catalog):
     require(not any(i["decision"] == "needs_human_review" for i in review["items"]), "Нужна ручная проверка, а не автоматическая доработка")
     original = {s["scene_id"]: s for s in before["scenes"]}
     updated = {s["scene_id"]: s for s in after["scenes"]}
-    require(set(original) == set(updated), "При исправлении изменены идентификаторы сцен")
+    require(list(original) == list(updated), "При исправлении изменены идентификаторы или порядок сцен")
+    editable_fields = {
+        "accept": set(),
+        "revise_caption": {"caption"},
+        "adjust_bounds": {"source_start", "source_end", "source_quote"},
+        "replace_segment": {"segment_id", "source_start", "source_end", "caption", "source_quote", "selection_reason"},
+    }
     for item in review["items"]:
-        if item["decision"] == "accept":
-            require(original[item["scene_id"]] == updated[item["scene_id"]], "Модель изменила принятую сцену")
+        scene_id = item["scene_id"]
+        old, new = original[scene_id], updated[scene_id]
+        changed = {field for field in old if old[field] != new[field]}
+        require(changed <= editable_fields[item["decision"]],
+                "Модель изменила поля вне разрешённой правки")
     return after
