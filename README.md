@@ -82,7 +82,7 @@ python3 scripts/demo.py --live
 | `MODEL_TIMEOUT_SECONDS` | лимит на один запрос, 1–120 с |
 | `OPENROUTER_BASE_URL` | `https://openrouter.ai/api/v1` |
 
-Переменные окружения важнее `.env`. Платного запасного варианта и автоматических повторов нет: при ошибке 429 запуск останавливается и пишет причину. Полный прогон тратит 2–4 запроса из дневной квоты.
+`.env` загружается сам, переменные окружения важнее. Ключ в Git не попадает. CLI без контекста запуска останавливается при ошибке и показывает безопасное сообщение. При переданном `RunContext` общий клиент может один раз повторить временный сбой в пределах бюджета. Дневной и неопределённый 429, таймаут и невалидный ответ требуют остановки. Платного запасного маршрута нет. Обычно полный цикл делает 2–4 запроса к модели.
 
 ## Как устроено
 
@@ -120,7 +120,7 @@ python3 -m unittest discover -s tests -v
 python3 main.py --demo
 ```
 
-67 тестов. Демо проходит цикл на фиксированных ответах без ключа и показывает механику, а не работу моделей. Живые проверки отдельных ролей: `scripts/check_planner_live.py` и `scripts/check_reviewer_live.py`, [результаты монтажёра](docs/evidence/planner/README.md) и [проверяющего](docs/evidence/reviewer/README.md). Перед PR — [skill проверки](.agents/skills/cutcraft-pr-preflight/SKILL.md).
+Демо проходит цикл на фиксированных ответах без ключа и показывает механику, а не работу моделей. Живые проверки отдельных ролей: `scripts/check_planner_live.py` и `scripts/check_reviewer_live.py`, [результаты монтажёра](docs/evidence/planner/README.md) и [проверяющего](docs/evidence/reviewer/README.md). Перед PR — [skill проверки](.agents/skills/cutcraft-pr-preflight/SKILL.md).
 
 ## Команда
 

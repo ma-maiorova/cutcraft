@@ -2,7 +2,7 @@
 import json
 from pathlib import Path
 from contracts import ContractError, validate_catalog, validate_plan, validate_review, validate_task
-from model_client import chat_json
+from model_client import InvalidModelOutput, chat_json
 
 ROOT = Path(__file__).resolve().parent
 IMAGE_TYPES = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp"}
@@ -91,7 +91,7 @@ def review_schema(scene_count=3):
     return schema
 
 
-def review_plan(task, catalog, plan, frames, *, demo=False, previous=None):
+def review_plan(task, catalog, plan, frames, *, demo=False, previous=None, runtime=None):
     """previous — необязательный прошлый раунд {"plan": ..., "review": ...}: принятые и не изменённые сцены
     сохраняют accept без повторного запроса к модели."""
     validate_task(task)
@@ -111,8 +111,11 @@ def review_plan(task, catalog, plan, frames, *, demo=False, previous=None):
                    "\nJSON Schema:\n" + json.dumps(schema, ensure_ascii=False))
         answer = chat_json(prompt, review_payload(task, catalog, plan, carried), model_env="VISION_MODEL_NAME",
                            vision=True, schema=schema, schema_name="cutcraft_review", images=images,
-                           max_tokens=MAX_TOKENS, reasoning={"max_tokens": REASONING_BUDGET})
-        validate_review(answer, pending)
+                           max_tokens=MAX_TOKENS, reasoning={"max_tokens": REASONING_BUDGET}, runtime=runtime)
+        try:
+            validate_review(answer, pending)
+        except ContractError as exc:
+            raise InvalidModelOutput(f"Проверяющий вернул некорректное решение: {exc}") from None
         items += answer["items"]
     order = {s["scene_id"]: i for i, s in enumerate(plan["scenes"])}
     review = {"schema_version": "1.0", "items": sorted(items, key=lambda item: order[item["scene_id"]])}
