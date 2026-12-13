@@ -24,8 +24,9 @@ final-2 ([процесс оценки](../../docs/evaluation/README.md)):
 - [ ] Общий клиент Марины с `runtime`: в PR #8 `review_plan` уже принимает `runtime=` и помечает ответ, нарушающий контракт, как `invalid_model_output`. После слияния — живая проверка с `RunContext` Кирилла.
 - [ ] Вместе с Мариной прогнать одно замечание от первого решения до повторной проверки на пилоте (`controls/lost_caveat.json`) и передать ей пример review.
 - [x] Форматы и проверки оценки: `evaluation.py`, схемы cases, манифеста, оценок, согласования и контрольных результатов.
-- [ ] С Артёмом зафиксировать набор: подтвердить задания и ожидаемые решения, заменить `cutcraft_draft` ([открытые вопросы](../../docs/evaluation/README.md#открытые-вопросы-до-фиксации-набора)).
-- [x] Прогон и подсчёт контрольных случаев с воспроизводимым пересчётом: `scripts/control_check.py`. Живой прогон — после фиксации набора.
+- [x] С Артёмом зафиксировать набор: [cutcraft_v1](../../docs/evaluation/README.md#1-набор-cutcraft_v1), сборка и сверка по lock — `scripts/evaluation_set.py`. Материалы Артёма приняты, кроме сверки на слух открытых источников.
+- [x] Прогон и подсчёт контрольных случаев с воспроизводимым пересчётом: `scripts/control_check.py`.
+- [ ] Живой прогон контрольных случаев на `cutcraft_v1`.
 - [x] Рубрика и набор для оценщиков: [RUBRIC.md](../../docs/evaluation/RUBRIC.md), `scripts/rating_kit.py`. Пилот с двумя оценщиками — после прогонов Кирилла.
 - [ ] С Кириллом сверить отчёт по естественным случаям и разобрать один сбой или ухудшение.
 
@@ -39,7 +40,8 @@ SVG и файлы с неверной сигнатурой отклоняютс�
 
 ```bash
 python3 scripts/list_free_vision_models.py   # бесплатные модели с изображениями
-python3 scripts/control_check.py run output/pilot --experiment-id ctl_pilot --include-clean   # 5 запросов
+python3 scripts/evaluation_set.py build output/cutcraft_v1   # зафиксированный набор, без запросов
+python3 scripts/control_check.py run output/cutcraft_v1 --experiment-id ctl_v1 --include-clean   # 5 запросов
 python3 scripts/control_check.py score output/control-<время>   # пересчёт без запросов
 ```
 
