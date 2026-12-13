@@ -1,0 +1,77 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "CutCraft evaluation adjudications 1.0",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "experiment_id",
+    "items"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "1.0"
+    },
+    "experiment_id": {
+      "type": "string",
+      "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$"
+    },
+    "items": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "sample_id",
+          "rater_ids",
+          "faithfulness",
+          "relevance",
+          "coherence",
+          "critical_distortion",
+          "usable",
+          "decision_note"
+        ],
+        "properties": {
+          "sample_id": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$"
+          },
+          "rater_ids": {
+            "type": "array",
+            "minItems": 2,
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$"
+            }
+          },
+          "faithfulness": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2
+          },
+          "relevance": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2
+          },
+          "coherence": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2
+          },
+          "critical_distortion": {
+            "type": "boolean"
+          },
+          "usable": {
+            "type": "boolean"
+          },
+          "decision_note": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    }
+  }
+}

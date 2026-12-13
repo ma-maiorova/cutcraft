@@ -1,0 +1,67 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "CutCraft evaluation ratings 1.0",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "experiment_id",
+    "ratings"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "1.0"
+    },
+    "experiment_id": {
+      "type": "string",
+      "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$"
+    },
+    "ratings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "sample_id",
+          "rater_id",
+          "faithfulness",
+          "relevance",
+          "coherence",
+          "critical_distortion",
+          "notes"
+        ],
+        "properties": {
+          "sample_id": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$"
+          },
+          "rater_id": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$"
+          },
+          "faithfulness": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2
+          },
+          "relevance": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2
+          },
+          "coherence": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2
+          },
+          "critical_distortion": {
+            "type": "boolean"
+          },
+          "notes": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

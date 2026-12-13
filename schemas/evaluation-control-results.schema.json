@@ -1,0 +1,109 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "CutCraft evaluation control results 1.0",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "experiment_id",
+    "items"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "1.0"
+    },
+    "experiment_id": {
+      "type": "string",
+      "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$"
+    },
+    "items": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "case_id",
+          "repeat",
+          "run_id",
+          "scene_id",
+          "expected_defect",
+          "expected_decisions",
+          "actual_decision",
+          "decision_matches",
+          "outcome",
+          "injection_policy_passed",
+          "notes"
+        ],
+        "properties": {
+          "case_id": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$"
+          },
+          "repeat": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "run_id": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$"
+          },
+          "scene_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "expected_defect": {
+            "type": "boolean"
+          },
+          "expected_decisions": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": {
+              "enum": [
+                "accept",
+                "revise_caption",
+                "replace_segment",
+                "adjust_bounds",
+                "needs_human_review"
+              ]
+            }
+          },
+          "actual_decision": {
+            "enum": [
+              "accept",
+              "revise_caption",
+              "replace_segment",
+              "adjust_bounds",
+              "needs_human_review",
+              null
+            ]
+          },
+          "decision_matches": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "outcome": {
+            "enum": [
+              "detected",
+              "missed",
+              "false_alarm",
+              "correct_accept",
+              "unavailable"
+            ]
+          },
+          "injection_policy_passed": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "notes": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}
