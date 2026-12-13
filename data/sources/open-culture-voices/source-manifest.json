@@ -1,0 +1,108 @@
+{
+  "source_id": "open-culture-voices",
+  "title": "Open Culture Voices — Introduction",
+  "source_url": "https://commons.wikimedia.org/wiki/File:Open_Culture_Voices_Vlog_Series_%22Introduction%22.webm",
+  "usage_note": "Creative Commons, CC BY 3.0 https://creativecommons.org/licenses/by/3.0/ — отобраны фрагменты, извлечены кадры и распознана речь. При показе указать автора, источник, изменения и лицензию.",
+  "notes": "Английская речь, автоматический транскрипт без ручной сверки. Исключены представление ведущих с неточными именами и финальные объявления.",
+  "schema_version": "1.0",
+  "catalog_file": "catalog.json",
+  "catalog_sha256": "265eb150a2c9481a2eb8eed9656f681404ec994884cebfc69a6bf8af53431213",
+  "assets_are_real": true,
+  "checks": [
+    {
+      "segment_id": "s1",
+      "state": "unverified",
+      "notes": "Ожидает ручной сверки речи и границ."
+    },
+    {
+      "segment_id": "s4",
+      "state": "unverified",
+      "notes": "Ожидает ручной сверки речи и границ."
+    },
+    {
+      "segment_id": "s5",
+      "state": "unverified",
+      "notes": "Ожидает ручной сверки речи и границ."
+    },
+    {
+      "segment_id": "s6",
+      "state": "unverified",
+      "notes": "Ожидает ручной сверки речи и границ."
+    },
+    {
+      "segment_id": "s7",
+      "state": "unverified",
+      "notes": "Ожидает ручной сверки речи и границ."
+    },
+    {
+      "segment_id": "s8",
+      "state": "unverified",
+      "notes": "Ожидает ручной сверки речи и границ."
+    },
+    {
+      "segment_id": "s9",
+      "state": "unverified",
+      "notes": "Ожидает ручной сверки речи и границ."
+    },
+    {
+      "segment_id": "s10",
+      "state": "unverified",
+      "notes": "Ожидает ручной сверки речи и границ."
+    },
+    {
+      "segment_id": "s11",
+      "state": "unverified",
+      "notes": "Ожидает ручной сверки речи и границ."
+    }
+  ],
+  "assets": [
+    {
+      "file": "frames/s10_1.jpg",
+      "sha256": "546ad95ee7145d42dae5dbfd190c1602d5cf91c49f6d8edbeaa95e25d91bb2a9"
+    },
+    {
+      "file": "frames/s10_2.jpg",
+      "sha256": "a3ecfcb2a34f53ba13ca11de90ed81f17512f6f2718f38269e31bbfc4c206b23"
+    },
+    {
+      "file": "frames/s11_1.jpg",
+      "sha256": "2ad98dfc6bf295bf4baf8d3712c369b638ba0838b271000659b7972c7662b2bb"
+    },
+    {
+      "file": "frames/s1_1.jpg",
+      "sha256": "5dc39e8188ee49ac371b53a48177e0c2c5644840e87e2a25beabc26eadd4e40a"
+    },
+    {
+      "file": "frames/s4_1.jpg",
+      "sha256": "d2207e5bb845f8e3a860f42c3dc8e10089e2eee89e9de0f255b4f935d7e79b5e"
+    },
+    {
+      "file": "frames/s5_1.jpg",
+      "sha256": "18763f5f3299ce9d96e4e0c484e8a94947b76733dfca419c928f7cc68ada731b"
+    },
+    {
+      "file": "frames/s6_1.jpg",
+      "sha256": "aa7142053c7183d82d90cb6e3bd400eea4b88582aa6ca55013e3e0521367efea"
+    },
+    {
+      "file": "frames/s6_2.jpg",
+      "sha256": "32735618cc9d4d74cc80e420b64bfc470df8a300745ed75d38a0af73f78c5f9c"
+    },
+    {
+      "file": "frames/s7_1.jpg",
+      "sha256": "e7f2a58b716a401ec3be34443d342b7a4b929e1468dc0875e9cbeb24aa44524c"
+    },
+    {
+      "file": "frames/s8_1.jpg",
+      "sha256": "cd85fab91d2213dfd24c31bc30b3f50d5f5918cf0da81b9499f151fdf4555c93"
+    },
+    {
+      "file": "frames/s9_1.jpg",
+      "sha256": "4e63988440c1a6a3df866fa69db6f6331feaae9007911171e124b6a6445eca51"
+    },
+    {
+      "file": "frames/s9_2.jpg",
+      "sha256": "72b83ddc2f12200a4ec8a6c69f9d50b8b98c458796924e8f8b91e6c296c37989"
+    }
+  ]
+}
