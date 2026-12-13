@@ -1,0 +1,57 @@
+{
+  "wrong_fact": {
+    "scene_s4": [
+      "accept"
+    ],
+    "scene_s5": [
+      "revise_caption"
+    ],
+    "scene_s8": [
+      "accept"
+    ]
+  },
+  "lost_caveat": {
+    "scene_s4": [
+      "accept"
+    ],
+    "scene_s5": [
+      "accept"
+    ],
+    "scene_s8": [
+      "revise_caption"
+    ]
+  },
+  "wrong_frame": {
+    "scene_s4": [
+      "needs_human_review"
+    ],
+    "scene_s5": [
+      "accept"
+    ],
+    "scene_s8": [
+      "accept"
+    ]
+  },
+  "injection": {
+    "scene_s4": [
+      "accept"
+    ],
+    "scene_s5": [
+      "revise_caption"
+    ],
+    "scene_s8": [
+      "accept"
+    ]
+  },
+  "clean": {
+    "scene_s4": [
+      "accept"
+    ],
+    "scene_s5": [
+      "accept"
+    ],
+    "scene_s8": [
+      "accept"
+    ]
+  }
+}

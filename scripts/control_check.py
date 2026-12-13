@@ -96,6 +96,10 @@ def run(args):
     cases_path = bundle / "cases.json"
     cases = read_json(cases_path)
     ident(args.experiment_id, "--experiment-id")
+    from scripts.evaluation_set import DATASET_ID, verify as verify_set
+    lock_verified = cases["dataset_id"] == DATASET_ID
+    if lock_verified:
+        verify_set(bundle)  # Зафиксированный набор: каждый файл совпадает с lock.json.
     material = validate_case_files(bundle, cases)
     selected = [c for c in cases["cases"] if c["input_plan_file"] is not None
                 and (not args.case or c["case_id"] in args.case)]
@@ -121,7 +125,7 @@ def run(args):
         model = os.environ.get("VISION_MODEL_NAME") or None
     stamp = datetime.now().strftime("%Y%m%d%H%M%S")
     meta = {"experiment_id": args.experiment_id, "mode": "demo" if args.demo else "live", "bundle": str(bundle),
-            "dataset_id": cases["dataset_id"], "cases_sha256": digest_file(cases_path),
+            "dataset_id": cases["dataset_id"], "cases_sha256": digest_file(cases_path), "lock_verified": lock_verified,
             "reviewer_model": model, "reviewer_prompt_sha256": digest_file(ROOT / "prompts/reviewer.txt"),
             "code_revision": revision, "code_dirty": dirty, "repeats": args.repeats, "started_at": utc_now(),
             "finished_at": None, "clean_fixture": clean, "runs": []}
