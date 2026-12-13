@@ -23,24 +23,27 @@ def _looks_like(mime, data):
 def load_scene_images(catalog, plan, frames):
     """Читает кадры сцен плана. SVG и подделки под картинку отклоняются ДО обращения к API."""
     lookup = {s["segment_id"]: s for s in catalog["segments"]}
+    wanted = [(scene, name) for scene in plan["scenes"] for name in lookup[scene["segment_id"]]["frame_paths"]]
+    # Лимит проверяется до чтения файлов: лишние кадры не читаются и не уходят в API.
+    if len(wanted) > MAX_IMAGES:
+        raise ContractError(f"Слишком много кадров для одного запроса: {len(wanted)} > {MAX_IMAGES}")
     images = []
-    for scene in plan["scenes"]:
-        for name in lookup[scene["segment_id"]]["frame_paths"]:
-            path = frames.get(name)
-            if not isinstance(path, Path) or not path.is_file():
-                raise ContractError(f"Нет файла кадра {name}")
-            mime = IMAGE_TYPES.get(path.suffix.lower())
-            if mime is None:
-                raise ContractError(f"Кадр {name}: формат {path.suffix or 'без расширения'} не поддерживается, нужен PNG/JPEG/WebP")
-            data = path.read_bytes()
-            if not data or len(data) > MAX_IMAGE_BYTES:
-                raise ContractError(f"Кадр {name}: пустой файл или больше 4 МБ")
-            if not _looks_like(mime, data):
-                raise ContractError(f"Кадр {name}: содержимое не совпадает с расширением {path.suffix}")
-            images.append({"label": f"Кадр сцены {scene['scene_id']} (segment_id {scene['segment_id']}, файл {name}):",
-                           "mime": mime, "data": data})
-    if len(images) > MAX_IMAGES:
-        raise ContractError(f"Слишком много кадров для одного запроса: {len(images)} > {MAX_IMAGES}")
+    for scene, name in wanted:
+        path = frames.get(name)
+        if not isinstance(path, Path) or not path.is_file():
+            raise ContractError(f"Нет файла кадра {name}")
+        mime = IMAGE_TYPES.get(path.suffix.lower())
+        if mime is None:
+            raise ContractError(f"Кадр {name}: формат {path.suffix or 'без расширения'} не поддерживается, нужен PNG/JPEG/WebP")
+        if path.stat().st_size > MAX_IMAGE_BYTES:
+            raise ContractError(f"Кадр {name}: больше 4 МБ")
+        data = path.read_bytes()
+        if not data or len(data) > MAX_IMAGE_BYTES:
+            raise ContractError(f"Кадр {name}: пустой файл или больше 4 МБ")
+        if not _looks_like(mime, data):
+            raise ContractError(f"Кадр {name}: содержимое не совпадает с расширением {path.suffix}")
+        images.append({"label": f"Кадр сцены {scene['scene_id']} (segment_id {scene['segment_id']}, файл {name}):",
+                       "mime": mime, "data": data})
     return images
 
 
@@ -67,14 +70,30 @@ def review_payload(task, catalog, plan, carried=()):
     return payload
 
 
+def validate_previous(previous, plan, catalog):
+    """previous — None либо прошлый раунд ровно {"plan", "review"} (final-2 §5).
+    Проверяется до переноса accept: прошлый план по тому же каталогу, review по этому плану,
+    тот же набор scene_id. Порядок сцен проверяет validate_revision при доработке."""
+    if previous is None:
+        return None
+    if not (isinstance(previous, dict) and set(previous) == {"plan", "review"}):
+        raise ContractError("previous: нужен None или объект ровно с полями plan и review")
+    before_plan, before_review = previous["plan"], previous["review"]
+    validate_plan(before_plan, catalog)
+    validate_review(before_review, before_plan)
+    if {s["scene_id"] for s in before_plan["scenes"]} != {s["scene_id"] for s in plan["scenes"]}:
+        raise ContractError("previous: прошлый план должен содержать те же scene_id")
+    return previous
+
+
 def carried_accepts(plan, previous):
     """scene_id, которые в прошлом раунде получили accept и не изменились ни в одном поле.
     Повторно их не проверяем: при доработке принятые сцены сохраняются (validate_revision),
-    а повторный просмотр бесплатной моделью давал случайные отказы по уже принятому тексту."""
-    if not previous:
+    а повторный просмотр бесплатной моделью давал случайные отказы по уже принятому тексту.
+    previous должен быть проверен validate_previous."""
+    if previous is None:
         return set()
     before_plan, before_review = previous["plan"], previous["review"]
-    validate_review(before_review, before_plan)
     before = {s["scene_id"]: s for s in before_plan["scenes"]}
     accepted = {i["scene_id"] for i in before_review["items"] if i["decision"] == "accept"}
     return {s["scene_id"] for s in plan["scenes"] if s["scene_id"] in accepted and before.get(s["scene_id"]) == s}
@@ -97,6 +116,7 @@ def review_plan(task, catalog, plan, frames, *, demo=False, previous=None):
     validate_task(task)
     validate_catalog(catalog)
     validate_plan(plan, catalog)
+    previous = validate_previous(previous, plan, catalog)
     if demo:
         return _demo_review(plan)
     carried = carried_accepts(plan, previous)

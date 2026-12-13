@@ -123,6 +123,52 @@ class ReviewerTests(unittest.TestCase):
                                  previous={"plan": self.plan, "review": accept_all(self.plan)})
         self.assertEqual([i["decision"] for i in review["items"]], ["accept", "revise_caption", "accept"])
 
+    def test_malformed_previous_rejected_before_api(self):
+        accepted = accept_all(self.plan)
+        other_plan = validate_plan(load("plan_lost_caveat.json"), self.catalog)
+        other_ids = deepcopy(self.plan)
+        for scene in other_ids["scenes"]:
+            scene["scene_id"] = "x_" + scene["scene_id"]
+        foreign_catalog = deepcopy(self.plan)
+        foreign_catalog["scenes"][0]["segment_id"] = "missing"
+        bad = {
+            "без review": {"plan": self.plan},
+            "лишнее поле": {"plan": self.plan, "review": accepted, "extra": 1},
+            "пустой объект": {},
+            "не объект": [self.plan, accepted],
+            "review не к этому плану": {"plan": other_ids, "review": accepted},
+            "другие scene_id": {"plan": other_ids, "review": accept_all(other_ids)},
+            "план не по каталогу": {"plan": foreign_catalog, "review": accepted},
+            "review без сцены": {"plan": other_plan, "review": {"schema_version": "1.0", "items": accepted["items"][:2]}},
+        }
+        for name, previous in bad.items():
+            for demo in (False, True):
+                with self.subTest(name, demo=demo), patch("reviewer.chat_json") as api:
+                    with self.assertRaises(ContractError):
+                        review_plan("task", self.catalog, self.plan, self.frames, demo=demo, previous=previous)
+                    api.assert_not_called()
+
+    def test_frame_limit_checked_before_reading_files(self):
+        catalog = deepcopy(self.catalog)
+        for segment in catalog["segments"]:
+            segment["frame_paths"] = [f"frames/{segment['segment_id']}_{i}.png" for i in range(5)]
+        with patch("pathlib.Path.read_bytes") as read:
+            with self.assertRaisesRegex(ContractError, "Слишком много кадров"):
+                load_scene_images(catalog, self.plan, {})  # Файлов нет, но до проверки файлов не доходит.
+            read.assert_not_called()
+
+    def test_oversized_frame_rejected_without_reading(self):
+        with tempfile.TemporaryDirectory() as d:
+            big = Path(d) / "s2.png"
+            with big.open("wb") as f:
+                f.write(b"\x89PNG\r\n\x1a\n")
+                f.truncate(4 * 1024 * 1024 + 1)
+            frames = dict(self.frames, **{"frames/s2.png": big})
+            with patch("pathlib.Path.read_bytes") as read:
+                with self.assertRaisesRegex(ContractError, "больше 4 МБ"):
+                    load_scene_images(self.catalog, self.plan, frames)
+                read.assert_not_called()
+
     def test_main_passes_previous_round_to_reviewer(self):
         from main import run
         calls = []
