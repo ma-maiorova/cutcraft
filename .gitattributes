@@ -1,0 +1,3 @@
+# SHA-256 in the source manifests covers exact bytes across operating systems.
+/data/catalog.json text eol=lf
+/data/sources/**/*.json text eol=lf

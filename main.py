@@ -12,6 +12,7 @@ from model_client import load_environment
 from planner import build_plan, revise_plan
 from reviewer import review_plan
 from render import render_report
+from scripts.source_bundle import MANIFEST, verify
 
 ROOT = Path(__file__).resolve().parent
 
@@ -83,7 +84,13 @@ def run(task, catalog_path, out, demo=False, *, controlled_defect=False):
     history, journal, frames = [], Journal(out), None
     try:
         def load_input():
-            catalog = validate_catalog(json.loads(catalog_path.read_text(encoding="utf-8")))
+            manifest = catalog_path.parent / MANIFEST
+            if manifest.exists() or manifest.is_symlink():
+                m, catalog, _ = verify(catalog_path.parent)
+                if (manifest.parent / m["catalog_file"]).resolve() != catalog_path.resolve():
+                    raise ValueError("В manifest указан другой каталог")
+            else:
+                catalog = validate_catalog(json.loads(catalog_path.read_text(encoding="utf-8")))
             try:
                 where = str(catalog_path.relative_to(ROOT))
             except ValueError:

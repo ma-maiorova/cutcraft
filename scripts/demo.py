@@ -25,16 +25,22 @@ def default_video():
     return videos[0] if videos else ROOT / "media"
 
 
+DEFAULT_CATALOG = ROOT / "data/catalog.json"
 DEFAULT_VIDEO = default_video()
 
 
 def make_short(run_dir, video, out=None):
     """Собрать shorts по итоговому плану. Сбой сборки видео не влияет на результат агентного цикла."""
-    if video is None or not video.is_file():
-        print(f"Видео не подключено ({video}): shorts не собираем, отчёт готов.", flush=True)
-        return None
-    print("Собираем shorts по итоговому плану (модели не вызываются)...", flush=True)
     try:
+        if video is None:
+            catalog = json.loads((run_dir / "input.json").read_text(encoding="utf-8"))["catalog"]
+            if "video_path" not in catalog:
+                print("У каталога нет видео. Отчёт готов, для MP4 передайте исходник и транскрипт в render_short.py.")
+                return None
+        if video is not None and not video.is_file():
+            print(f"Видео не подключено ({video}): shorts не собираем, отчёт готов.", flush=True)
+            return None
+        print("Собираем shorts по итоговому плану (модели не вызываются)...", flush=True)
         path = render_short(run_dir, video, out=out, log=lambda m: print("  " + m, flush=True))
     except (RenderError, OSError, ValueError, KeyError) as exc:
         print(f"Shorts не собран: {exc}", file=sys.stderr, flush=True)
@@ -58,14 +64,17 @@ def main(argv=None):
     modes.add_argument("--live", action="store_true", help="Реальный запуск: 2–4 API-запроса")
     modes.add_argument("--demo", action="store_true", help="Фиксированные ответы, без API")
     parser.add_argument("--controlled-defect", action="store_true", help="С --live: испортить одну подпись кодом, явно пометив тест")
-    parser.add_argument("--catalog", type=Path, default=ROOT / "data/catalog.json")
+    parser.add_argument("--catalog", type=Path, default=DEFAULT_CATALOG)
     parser.add_argument("--task", default=TASK)
-    parser.add_argument("--video", type=Path, default=DEFAULT_VIDEO, help="Исходное видео для сборки shorts")
+    parser.add_argument("--video", type=Path, help="Переопределить исходное видео для сборки shorts")
     parser.add_argument("--no-short", action="store_true", help="Не собирать shorts")
     args = parser.parse_args(argv)
     if args.controlled_defect and not args.live:
         parser.error("--controlled-defect требует --live")
-    video = None if args.no_short else args.video
+    catalog_path = args.catalog.resolve()
+    video = args.video
+    if video is None and catalog_path == DEFAULT_CATALOG:
+        video = DEFAULT_VIDEO
     if not args.live and not args.demo:
         print("Укажите режим: --live (реальные модели, 2–4 запроса) или --demo (фиксированные ответы, без API).")
         return 0
@@ -73,15 +82,15 @@ def main(argv=None):
     current = ROOT / "output" / datetime.now().strftime("%Y%m%d-%H%M%S")
     try:
         validate_task(args.task)
-        count, frames = preflight(args.catalog.resolve(), live=args.live)
+        count, frames = preflight(catalog_path, live=args.live)
         print(f"Вход проверен: {count} фрагментов, {frames} кадров.", flush=True)
         print("LIVE: до 4 основных запросов, без повторов." if args.live else
               "ДЕМО: фиксированные ответы, не проверка моделей.", flush=True)
         if args.controlled_defect:
             print("КОНТРОЛЬНЫЙ ДЕФЕКТ: код испортит первую подпись после ответа модели; реальные API-вызовы.", flush=True)
-            status = run(args.task, args.catalog.resolve(), current, controlled_defect=True)
+            status = run(args.task, catalog_path, current, controlled_defect=True)
         else:
-            status = run(args.task, args.catalog.resolve(), current, demo=args.demo)
+            status = run(args.task, catalog_path, current, demo=args.demo)
     except Exception as exc:
         # Do not echo arbitrary exception text or credentials in a presentation console.
         print(f"Запуск не завершён ({type(exc).__name__}).", file=sys.stderr)
@@ -91,7 +100,7 @@ def main(argv=None):
         return 1
     print(f"Запуск: {status}")
     print("План: " + (current / "report.html").resolve().as_uri())
-    if args.live and video is not None:
+    if args.live and not args.no_short:
         make_short(current, video)
     if args.controlled_defect:
         defect = json.loads((current / "controlled_defect.json").read_text())

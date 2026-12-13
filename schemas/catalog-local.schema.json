@@ -1,0 +1,192 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "CutCraft catalog 1.0 / 1.1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "source_duration",
+    "assets_are_real",
+    "segments"
+  ],
+  "properties": {
+    "schema_version": {
+      "enum": [
+        "1.0",
+        "1.1"
+      ]
+    },
+    "source_duration": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "assets_are_real": {
+      "type": "boolean"
+    },
+    "segments": {
+      "type": "array",
+      "minItems": 3,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "segment_id",
+          "start",
+          "end",
+          "transcript",
+          "frame_paths"
+        ],
+        "properties": {
+          "segment_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "start": {
+            "type": "number",
+            "minimum": 0
+          },
+          "end": {
+            "type": "number",
+            "minimum": 0
+          },
+          "transcript": {
+            "type": "string",
+            "minLength": 1
+          },
+          "frame_paths": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "clip_path": {
+            "$ref": "#/$defs/relativePath",
+            "description": "1.1: клип сегмента со звуком относительно папки каталога"
+          },
+          "words": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "$ref": "#/$defs/timedWord"
+            },
+            "description": "1.1: слова сегмента в порядке речи, с таймкодами исходного видео"
+          }
+        }
+      }
+    },
+    "language": {
+      "type": "string",
+      "pattern": "^[a-z]{2,3}$",
+      "description": "1.1: язык речи (код Whisper)"
+    },
+    "video_path": {
+      "$ref": "#/$defs/relativePath",
+      "description": "1.1: исходное видео относительно папки каталога"
+    },
+    "transcript_path": {
+      "$ref": "#/$defs/relativePath",
+      "description": "1.1: пословный транскрипт Whisper относительно папки каталога"
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "schema_version": {
+            "const": "1.0"
+          }
+        }
+      },
+      "then": {
+        "not": {
+          "anyOf": [
+            {
+              "required": [
+                "language"
+              ]
+            },
+            {
+              "required": [
+                "video_path"
+              ]
+            },
+            {
+              "required": [
+                "transcript_path"
+              ]
+            },
+            {
+              "properties": {
+                "segments": {
+                  "contains": {
+                    "anyOf": [
+                      {
+                        "required": [
+                          "clip_path"
+                        ]
+                      },
+                      {
+                        "required": [
+                          "words"
+                        ]
+                      }
+                    ]
+                  }
+                }
+              },
+              "required": [
+                "segments"
+              ]
+            }
+          ]
+        }
+      },
+      "else": {
+        "properties": {
+          "segments": {
+            "items": {
+              "properties": {
+                "frame_paths": {
+                  "items": {
+                    "$ref": "#/$defs/relativePath"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "relativePath": {
+      "type": "string",
+      "pattern": "^(?!/)(?!.*(?:^|/)\\.\\.(?:/|$))(?=.*\\S)[^:\\\\\\x00-\\x1f]+$"
+    },
+    "timedWord": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "start",
+        "end",
+        "word"
+      ],
+      "properties": {
+        "start": {
+          "type": "number",
+          "minimum": 0
+        },
+        "end": {
+          "type": "number",
+          "minimum": 0
+        },
+        "word": {
+          "type": "string",
+          "pattern": "\\S"
+        }
+      }
+    }
+  }
+}

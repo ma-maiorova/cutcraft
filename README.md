@@ -6,10 +6,29 @@ CutCraft делает короткий ролик из длинного виде
 
 - [Project proposal](docs/PROJECT_PROPOSAL.md): проблема, MVP, архитектура, что проверено.
 - [Порядок показа демо](docs/DEMO_GUIDE.md).
-- [Контракты 1.0](docs/CONTRACTS.md), [JSON Schema](schemas/), [архитектурные решения](docs/adr/README.md).
+- [Контракты](docs/CONTRACTS.md), [JSON Schema](schemas/), [архитектурные решения](docs/adr/README.md).
 - [Источник данных](data/SOURCE.md) и [контрольные примеры](examples/).
 - Результаты проверок: [монтажёр](docs/evidence/planner/README.md), [проверяющий](docs/evidence/reviewer/README.md), [полный цикл на реальном видео](docs/evidence/real_video/README.md).
 - [Инструкции по модулям](blocks/) и [страница истории запуска](docs/RUN_HISTORY_UI.md).
+
+## Комплекты для команды
+
+[Первый пилот и задания](docs/evidence/sources/README.md) можно собрать без Whisper и запросов к моделям. Для открытого стенда используйте источники из `data/sources/` с указанием авторства и условий из manifest. Интервью Штерна оставьте в закрытом контуре.
+
+```bash
+python3 scripts/source_bundle.py verify data/sources/open-culture-voices
+python3 main.py --demo --catalog data/sources/open-culture-voices/catalog.json
+python3 scripts/prepare_pilot.py output/pilot
+```
+
+Для своего видео сначала выполните локальную подготовку ниже, затем экспортируйте переносимый комплект. Целевая папка должна быть новой. При необходимости добавьте `--source-url` и `--segments s1 s4 s5` со своими ID.
+
+```bash
+python3 scripts/source_bundle.py export data/prepared/new/catalog.json output/new-source --source-id new --title 'Моё интервью' --usage-note 'Собственная запись для внутреннего пилота'
+python3 scripts/source_bundle.py verify output/new-source
+```
+
+В комплекте 1.0 есть всё для раскадровки. Для MP4 используйте локальный каталог 1.1 с исходником и словами. Экспорт сохраняет его отдельно и не запускает повторное распознавание.
 
 ## Установка
 
@@ -71,6 +90,25 @@ python3 scripts/demo.py --live
 
 Задание по умолчанию — «Объясни за 30 секунд, почему учёные уверены, что был Большой взрыв», другое задаётся через `--task`.
 
+### Подготовить каталог из своего видео
+
+Для подготовки нужны ffmpeg, ffprobe и отдельные Python-зависимости. Команды проверены на Python 3.12. При первом запуске faster-whisper скачивает веса модели, распознавание затем идёт локально на CPU. Исходнику нужна аудиодорожка с речью, из которой можно выбрать три сцены суммарной длительностью 20–30 секунд.
+
+```bash
+python3.12 -m venv .venv
+.venv/bin/python -m pip install -r requirements-ingest.txt
+.venv/bin/python scripts/ingest.py media/new.mp4
+```
+
+Для `media/new.mp4` команда создаёт `data/prepared/new/` с каталогом 1.1, исходником, транскриптом, JPEG-кадрами и MP4-клипами со звуком. `--out` задаёт другую новую папку. `--language ru` задаёт язык явно. `--transcript` позволяет повторить нарезку из ранее полученного пословного транскрипта того же видео.
+
+```bash
+.venv/bin/python main.py --demo --catalog data/prepared/new/catalog.json --out output/local-video
+.venv/bin/python scripts/render_short.py --run output/local-video --allow-demo
+```
+
+Так можно получить `report.html` и `short.demo.mp4` по фиксированному плану без ключа. Для живого запуска передайте тот же каталог в `scripts/demo.py --live --catalog data/prepared/new/catalog.json --task "Ваше задание"`. Сборка берёт исходник из каталога. Готовые открытые источники, команды и результаты проверок описаны в [прогонах ingest](docs/evidence/ingest/README.md).
+
 ## Настройки `.env`
 
 | Переменная | Значение |
@@ -107,11 +145,12 @@ scripts/demo.py
 | `main.py` | порядок шагов, один раунд исправления, статусы, журнал |
 | `render.py` | HTML-отчёт |
 | `scripts/demo.py` | запуск: цикл, затем сборка видео |
+| `scripts/ingest.py` | подготовка локального видео: пословный транскрипт, нарезка, кадры и клипы |
 | `scripts/render_short.py` | видео по итоговому плану, моделей не вызывает |
 
 Оркестратор — обычный код: порядок шагов и лимиты известны заранее. Всё работает в одном процессе и одном контейнере, модели вызываются по API ([ADR-0005](docs/adr/0005-single-container.md), [ADR-0006](docs/adr/0006-shorts-in-container.md)).
 
-Каталог описывает фрагменты одного видео: `segment_id`, `start`, `end`, `transcript`, `frame_paths`. Сейчас это 15 фрагментов интервью Бориса Штерна с настоящими кадрами. План — ровно три сцены на 20–30 секунд, у каждой заголовок и дословная цитата. Проверка — одно решение на сцену. Подробности в [контрактах](docs/CONTRACTS.md).
+Каталог описывает фрагменты одного видео. Каталог по умолчанию содержит 15 фрагментов интервью Бориса Штерна. Для нового видео каталог 1.1 добавляет пословные таймкоды и путь к клипу каждого фрагмента. План содержит три сцены на 20–30 секунд, у каждой заголовок и дословная цитата. Проверяющий выдаёт одно решение на сцену. Подробности в [контрактах](docs/CONTRACTS.md).
 
 ## Проверка
 
@@ -120,7 +159,7 @@ python3 -m unittest discover -s tests -v
 python3 main.py --demo
 ```
 
-67 тестов. Демо проходит цикл на фиксированных ответах без ключа и показывает механику, а не работу моделей. Живые проверки отдельных ролей: `scripts/check_planner_live.py` и `scripts/check_reviewer_live.py`, [результаты монтажёра](docs/evidence/planner/README.md) и [проверяющего](docs/evidence/reviewer/README.md). Перед PR — [skill проверки](.agents/skills/cutcraft-pr-preflight/SKILL.md).
+Демо проходит цикл на фиксированных ответах без ключа. Живые проверки отдельных ролей запускаются через `scripts/check_planner_live.py` и `scripts/check_reviewer_live.py`. [Результаты монтажёра](docs/evidence/planner/README.md) и [проверяющего](docs/evidence/reviewer/README.md). Перед PR используется [skill проверки](.agents/skills/cutcraft-pr-preflight/SKILL.md).
 
 ## Команда
 
@@ -133,4 +172,4 @@ python3 main.py --demo
 
 ## Ограничения
 
-Транскрипт и нарезка готовятся заранее. Проверяющий видит стоп-кадры и не слышит звук. Обе роли работают на одной модели, поэтому проверка не полностью независима. Ответы моделей меняются от запуска к запуску; сохранённые прогоны — примеры, а не оценка надёжности. Верность источнику не означает проверку фактов.
+Автоматическая подготовка зависит от качества распознавания речи и таймкодов. При длинной фразе без паузы скрипт может разделить её между словами. Проверяющий получает стоп-кадры. Обе роли работают на одной модели. Сохранённые прогоны иллюстрируют поведение системы. Проверка оценивает верность источнику.
