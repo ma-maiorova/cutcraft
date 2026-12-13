@@ -9,6 +9,7 @@ CutCraft делает короткий ролик из длинного виде
 - [Контракты](docs/CONTRACTS.md), [JSON Schema](schemas/), [архитектурные решения](docs/adr/README.md).
 - [Источник данных](data/SOURCE.md) и [контрольные примеры](examples/).
 - Результаты проверок: [монтажёр](docs/evidence/planner/README.md), [проверяющий](docs/evidence/reviewer/README.md), [полный цикл на реальном видео](docs/evidence/real_video/README.md).
+- [Оценка качества](docs/evaluation/README.md): контрольные случаи критика, [рубрика](docs/evaluation/RUBRIC.md) и человеческая оценка.
 - [Инструкции по модулям](blocks/) и [страница истории запуска](docs/RUN_HISTORY_UI.md).
 
 ## Комплекты для команды
