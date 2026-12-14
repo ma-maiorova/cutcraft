@@ -1,0 +1,98 @@
+{
+  "source_id": "wikimania-free-knowledge",
+  "title": "Wikimania 2024 — What would you do with Free Knowledge if you had superpowers?",
+  "source_url": "https://commons.wikimedia.org/wiki/File:Interview_at_Wikimania_2024_%E2%80%93_What_would_you_do_with_Free_Knowledge_if_you_had_superpowers%3F.webm",
+  "usage_note": "Zarah Ziadi (WMDE), CC BY 4.0 https://creativecommons.org/licenses/by/4.0/ — отобраны фрагменты, извлечены кадры и распознана речь. При показе указать автора, источник, изменения и лицензию.",
+  "notes": "Английская речь, несколько спикеров, ручная сверка ещё не проводилась. Исключена концовка с разрывом фразы.",
+  "schema_version": "1.0",
+  "catalog_file": "catalog.json",
+  "catalog_sha256": "65ada48ba85f2a1d0a1e87928a3f55a904a5cf23441c05b1ebb3a5887f74b246",
+  "assets_are_real": true,
+  "checks": [
+    {
+      "segment_id": "s1",
+      "state": "unverified",
+      "notes": "Ожидает ручной сверки речи и границ."
+    },
+    {
+      "segment_id": "s2",
+      "state": "unverified",
+      "notes": "Ожидает ручной сверки речи и границ."
+    },
+    {
+      "segment_id": "s3",
+      "state": "unverified",
+      "notes": "Ожидает ручной сверки речи и границ."
+    },
+    {
+      "segment_id": "s4",
+      "state": "unverified",
+      "notes": "Ожидает ручной сверки речи и границ."
+    },
+    {
+      "segment_id": "s5",
+      "state": "unverified",
+      "notes": "Ожидает ручной сверки речи и границ."
+    },
+    {
+      "segment_id": "s6",
+      "state": "unverified",
+      "notes": "Ожидает ручной сверки речи и границ."
+    },
+    {
+      "segment_id": "s7",
+      "state": "unverified",
+      "notes": "Ожидает ручной сверки речи и границ."
+    }
+  ],
+  "assets": [
+    {
+      "file": "frames/s1_1.jpg",
+      "sha256": "77fe91a72313967b404c2c3026d39c424258b13bc2f766efbd58f2a1a41aee9c"
+    },
+    {
+      "file": "frames/s1_2.jpg",
+      "sha256": "4be06b5fd6dcef92247be7af34bd5b28d51b602cc05cdfc7b4a1100f454e43b8"
+    },
+    {
+      "file": "frames/s2_1.jpg",
+      "sha256": "ec5549b8ac3ab207c1a3f09563f37e891e012b40ab0d727d4e34e839d67c6245"
+    },
+    {
+      "file": "frames/s3_1.jpg",
+      "sha256": "11dd55f6be7b12627d2b98715c65799a42243596c75685ec417edac9916a30b5"
+    },
+    {
+      "file": "frames/s3_2.jpg",
+      "sha256": "8d260c3470894c27b3e6eda80f9700a6e6f1fd20304f37e689f1cf2fc56c850a"
+    },
+    {
+      "file": "frames/s4_1.jpg",
+      "sha256": "b6af9e41d66966a24bea530d8bba1bdb150fe8303b11ce002b5e89a3cbacaceb"
+    },
+    {
+      "file": "frames/s4_2.jpg",
+      "sha256": "1439259fa0eb340288bf19c5e72d8449f282c0c51bc8a77fd7d2ca281d49c098"
+    },
+    {
+      "file": "frames/s5_1.jpg",
+      "sha256": "37af2338404b0de7182754db73f6350d2094b716b25debcdb63e8a956f3a6cd9"
+    },
+    {
+      "file": "frames/s5_2.jpg",
+      "sha256": "6de397f533b918d32b2304131e16ce8782cfbbfbcf7f9c68ac7c92d8ae8d3844"
+    },
+    {
+      "file": "frames/s6_1.jpg",
+      "sha256": "a2072c9488a3b6bce456da5b894a870280c8290e7ebb61ee6d7246e272416e11"
+    },
+    {
+      "file": "frames/s7_1.jpg",
+      "sha256": "4d92e583c03785497dc13893d36d9a2222d5186c8f4bdf3db37835059b466057"
+    },
+    {
+      "file": "frames/s7_2.jpg",
+      "sha256": "0e747aaf30af77b1ba09997d163da04cbca1e1758cc9eb38c34bda9c1ea7d949"
+    }
+  ]
+}

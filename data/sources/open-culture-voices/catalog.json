@@ -1,0 +1,91 @@
+{
+  "schema_version": "1.0",
+  "source_duration": 133.166,
+  "assets_are_real": true,
+  "segments": [
+    {
+      "segment_id": "s1",
+      "start": 1.65,
+      "end": 9.61,
+      "transcript": "Hello and welcome to Creative Commons Open Culture Voices, a series of short interviews with OpenGLAM experts from around the world.",
+      "frame_paths": [
+        "frames/s1_1.jpg"
+      ]
+    },
+    {
+      "segment_id": "s4",
+      "start": 23.17,
+      "end": 31.83,
+      "transcript": "And together we run the OpenGLAM Open Culture Program at Creative Commons, which aims to promote better sharing of cultural heritage in GLAM collections.",
+      "frame_paths": [
+        "frames/s4_1.jpg"
+      ]
+    },
+    {
+      "segment_id": "s5",
+      "start": 32.21,
+      "end": 42.13,
+      "transcript": "With Open Culture Voices, we're thrilled to bring you various perspectives from dozens of experts speaking in many different languages on what it's like to open up heritage content online.",
+      "frame_paths": [
+        "frames/s5_1.jpg"
+      ]
+    },
+    {
+      "segment_id": "s6",
+      "start": 42.89,
+      "end": 49.89,
+      "transcript": "We ask all our guests the same questions. What are the main benefits of OpenGLAM? What are the barriers?",
+      "frame_paths": [
+        "frames/s6_1.jpg",
+        "frames/s6_2.jpg"
+      ]
+    },
+    {
+      "segment_id": "s7",
+      "start": 50.57,
+      "end": 59.71,
+      "transcript": "Could you share something someone told you that opened up your eyes and mind about OpenGLAM? And do you have a personal message to those hesitating to open up collections?",
+      "frame_paths": [
+        "frames/s7_1.jpg"
+      ]
+    },
+    {
+      "segment_id": "s8",
+      "start": 60.85,
+      "end": 67.19,
+      "transcript": "And their insights zero in on key advantages, but also reveal the hurdles that still stand in the way.",
+      "frame_paths": [
+        "frames/s8_1.jpg"
+      ]
+    },
+    {
+      "segment_id": "s9",
+      "start": 67.59,
+      "end": 74.03,
+      "transcript": "Taken together, these diverse voices converge to shape a global vision of OpenGLAM.",
+      "frame_paths": [
+        "frames/s9_1.jpg",
+        "frames/s9_2.jpg"
+      ]
+    },
+    {
+      "segment_id": "s10",
+      "start": 74.27,
+      "end": 80.79,
+      "transcript": "And they convey the transformative power of open access to cultural heritage for institutions and the public alike.",
+      "frame_paths": [
+        "frames/s10_1.jpg",
+        "frames/s10_2.jpg"
+      ]
+    },
+    {
+      "segment_id": "s11",
+      "start": 81.31,
+      "end": 94.49,
+      "transcript": "If I had to sum up what I've learned listening to these distinct voices is that making GLAM collections as openly accessible, shareable and reusable as possible is the greatest manifestation of their public value.",
+      "frame_paths": [
+        "frames/s11_1.jpg"
+      ]
+    }
+  ]
+}

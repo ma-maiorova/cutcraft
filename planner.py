@@ -1,5 +1,6 @@
 """Блок Марины. Общие интерфейсы сохраняем; сюда подключаем модель."""
 from copy import deepcopy
+from itertools import combinations
 import json
 from pathlib import Path
 from contracts import validate_catalog, validate_plan, validate_review, validate_revision, validate_task, ContractError
@@ -35,12 +36,18 @@ def build_plan(task, catalog, *, demo=False, runtime=None):
     if not demo:
         return model_plan(task, catalog, runtime=runtime)
     # Демонстрационная заглушка: фиксированный выбор, НЕ вызов LLM.
+    segments = catalog["segments"][:3]
+    if not 20 <= sum(s["end"] - s["start"] for s in segments) <= 30:
+        segments = next((group for group in combinations(catalog["segments"], 3)
+                         if 20 <= sum(s["end"] - s["start"] for s in group) <= 30), ())
+        if not segments:
+            raise ContractError("Демо не нашло три целых фрагмента на 20–30 секунд")
     return {"schema_version": "1.0", "scenes": [
         {"scene_id": f"scene_{i}", "segment_id": s["segment_id"],
          "source_start": s["start"], "source_end": s["end"],
          "caption": ("Метод доказал эффективность" if i == 2 else s["transcript"]),
          "source_quote": s["transcript"], "selection_reason": "Фиксированная демонстрационная сцена"}
-        for i, s in enumerate(catalog["segments"][:3], 1)]}
+        for i, s in enumerate(segments, 1)]}
 
 
 def revise_plan(task, catalog, plan, review, *, demo=False, runtime=None):

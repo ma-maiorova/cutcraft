@@ -1,5 +1,6 @@
 """Общие контракты команды. Меняем совместно; время — секунды."""
 import math
+import re
 
 class ContractError(ValueError):
     pass
@@ -14,18 +15,68 @@ def exact_fields(value, names):
 def number(value):
     return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
 
+CATALOG_VERSIONS = ("1.0", "1.1")
+CATALOG_FIELDS = ("schema_version", "source_duration", "assets_are_real", "segments")
+SEGMENT_FIELDS = ("segment_id", "start", "end", "transcript", "frame_paths")
+CATALOG_OPTIONAL_1_1 = ("language", "video_path", "transcript_path")
+SEGMENT_OPTIONAL_1_1 = ("clip_path", "words")
+RELATIVE_PATH = re.compile(r"^(?!/)(?!.*(?:^|/)\.\.(?:/|$))(?=.*\S)[^:\\\x00-\x1f]+$")
+
+
+def fields(value, required, optional=()):
+    require(isinstance(value, dict) and set(required) <= set(value) <= set(required) | set(optional),
+            "Поля объекта не соответствуют контракту")
+
+
+def relative_path(value, name):
+    require(isinstance(value, str) and RELATIVE_PATH.fullmatch(value),
+            f"{name}: нужен относительный путь без «..» с разделителем /")
+
+
+def words_text(words):
+    return " ".join("".join(word["word"] for word in words).split())
+
+
+def words_in_bounds(words, start, end):
+    return [word for word in words if start <= word["start"] and word["end"] <= end]
+
+
+def validate_words(segment):
+    words = segment["words"]
+    require(isinstance(words, list) and words, "Нужны слова с таймкодами")
+    previous_end = segment["start"]
+    for word in words:
+        fields(word, ("start", "end", "word"))
+        start, end = word["start"], word["end"]
+        require(number(start) and number(end) and previous_end <= start <= end <= segment["end"],
+                "Таймкоды слов должны идти по порядку внутри сегмента")
+        require(isinstance(word["word"], str) and word["word"].strip(), "Нужно слово")
+        previous_end = end
+    require(words[0]["start"] == segment["start"] and previous_end == segment["end"],
+            "Границы сегмента должны совпадать с границами первого и последнего слова")
+    require(words_text(words) == segment["transcript"], "Слова не совпадают с transcript сегмента")
+
+
 def validate_catalog(catalog):
     require(isinstance(catalog, dict), "Каталог должен быть объектом")
-    require(catalog.get("schema_version") == "1.0", "Нужна schema_version 1.0")
+    version = catalog.get("schema_version")
+    require(version in CATALOG_VERSIONS, "Нужна schema_version 1.0 или 1.1")
+    extended = version == "1.1"
     require(number(catalog.get("source_duration")) and catalog["source_duration"] > 0, "Неверная длина источника")
     require(isinstance(catalog.get("assets_are_real"), bool), "Укажите assets_are_real")
-    exact_fields(catalog, ("schema_version", "source_duration", "assets_are_real", "segments"))
+    fields(catalog, CATALOG_FIELDS, CATALOG_OPTIONAL_1_1 if extended else ())
+    if "language" in catalog:
+        require(isinstance(catalog["language"], str) and re.fullmatch(r"[a-z]{2,3}", catalog["language"]),
+                "language: код языка, например ru")
+    for key in ("video_path", "transcript_path"):
+        if key in catalog:
+            relative_path(catalog[key], key)
     segments = catalog.get("segments")
     require(isinstance(segments, list) and len(segments) >= 3, "Нужно минимум 3 сегмента")
     ids = set()
     for s in segments:
         require(isinstance(s, dict), "Сегмент должен быть объектом")
-        exact_fields(s, ("segment_id", "start", "end", "transcript", "frame_paths"))
+        fields(s, SEGMENT_FIELDS, SEGMENT_OPTIONAL_1_1 if extended else ())
         ident = s.get("segment_id")
         require(isinstance(ident, str) and ident and ident not in ids, "Пустой или повторный segment_id")
         ids.add(ident)
@@ -33,6 +84,13 @@ def validate_catalog(catalog):
         require(0 <= s["start"] < s["end"] <= catalog["source_duration"], "Сегмент за границами источника")
         require(isinstance(s.get("transcript"), str) and s["transcript"].strip(), "Нужен transcript")
         require(isinstance(s.get("frame_paths"), list) and s["frame_paths"] and all(isinstance(p, str) and p for p in s["frame_paths"]), "Нужны frame_paths")
+        if extended:
+            for path in s["frame_paths"]:
+                relative_path(path, "frame_paths")
+        if "clip_path" in s:
+            relative_path(s["clip_path"], "clip_path")
+        if "words" in s:
+            validate_words(s)
     return catalog
 
 def validate_plan(plan, catalog):
@@ -57,7 +115,13 @@ def validate_plan(plan, catalog):
         require(source["start"] <= s["source_start"] < s["source_end"] <= source["end"], "Границы сцены вне сегмента")
         for key in ("caption", "source_quote", "selection_reason"):
             require(isinstance(s.get(key), str) and s[key].strip(), f"Нужно поле {key}")
-        require(s["source_quote"] in source["transcript"], "Цитата отсутствует в транскрипте сегмента")
+        transcript = source["transcript"]
+        if "words" in source:
+            words = words_in_bounds(source["words"], s["source_start"], s["source_end"])
+            require(words and words[0]["start"] == s["source_start"] and words[-1]["end"] == s["source_end"],
+                    "Границы сцены должны совпадать с границами слов")
+            transcript = words_text(words)
+        require(s["source_quote"] in transcript, "Цитата отсутствует в транскрипте выбранной сцены")
         total += s["source_end"] - s["source_start"]
     require(20 <= total <= 30, "Общая длительность должна быть 20–30 секунд")
     return plan

@@ -45,3 +45,4 @@ output/
 
 # Исходное видео для сборки shorts (не храним в Git)
 media/
+/data/prepared/

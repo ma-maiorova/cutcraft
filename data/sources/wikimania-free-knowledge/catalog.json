@@ -1,0 +1,75 @@
+{
+  "schema_version": "1.0",
+  "source_duration": 77.84,
+  "assets_are_real": true,
+  "segments": [
+    {
+      "segment_id": "s1",
+      "start": 0,
+      "end": 2.92,
+      "transcript": "If you had a super power, what would you do for free knowledge?",
+      "frame_paths": [
+        "frames/s1_1.jpg",
+        "frames/s1_2.jpg"
+      ]
+    },
+    {
+      "segment_id": "s2",
+      "start": 4.16,
+      "end": 6.9,
+      "transcript": "You know, be able to understand different languages.",
+      "frame_paths": [
+        "frames/s2_1.jpg"
+      ]
+    },
+    {
+      "segment_id": "s3",
+      "start": 7.86,
+      "end": 20.86,
+      "transcript": "Yeah, because I think the language barrier is a huge challenge. And if I had that power, I would be able to create knowledge in multiple languages across the globe.",
+      "frame_paths": [
+        "frames/s3_1.jpg",
+        "frames/s3_2.jpg"
+      ]
+    },
+    {
+      "segment_id": "s4",
+      "start": 21.18,
+      "end": 30.22,
+      "transcript": "I think it would be fake detection because it's really hard right now, especially with AI technologies developing.",
+      "frame_paths": [
+        "frames/s4_1.jpg",
+        "frames/s4_2.jpg"
+      ]
+    },
+    {
+      "segment_id": "s5",
+      "start": 30.66,
+      "end": 38.8,
+      "transcript": "I think that something like that would help really to clear free knowledge from disinformation.",
+      "frame_paths": [
+        "frames/s5_1.jpg",
+        "frames/s5_2.jpg"
+      ]
+    },
+    {
+      "segment_id": "s6",
+      "start": 40.54,
+      "end": 44.92,
+      "transcript": "Digitalizing all the materials and uploading it onto Wikimedia project.",
+      "frame_paths": [
+        "frames/s6_1.jpg"
+      ]
+    },
+    {
+      "segment_id": "s7",
+      "start": 46.38,
+      "end": 55.34,
+      "transcript": "I would make sure that all public domain collections and all public domain art was freely available online.",
+      "frame_paths": [
+        "frames/s7_1.jpg",
+        "frames/s7_2.jpg"
+      ]
+    }
+  ]
+}
