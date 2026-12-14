@@ -1,21 +1,45 @@
 """Общий минимальный клиент OpenRouter. Только бесплатные ID; без платного fallback."""
+from __future__ import annotations
+
 import base64
 import json
 import os
 import time
+from datetime import datetime, timezone
+from email.utils import parsedate_to_datetime
 import urllib.error
 import urllib.request
 from pathlib import Path
+from uuid import uuid4
+from weakref import ref
+
+from contracts import ContractError
+
+from runtime_protocols import RunBudgetExceeded, RunContext
 
 ROOT = Path(__file__).resolve().parent
 API = "https://openrouter.ai/api/v1"
 
 class ModelError(RuntimeError):
-    """partial — обрезанный текст ответа (если был), usage — счётчики токенов OpenRouter; ключей не содержат."""
-    def __init__(self, message, *, partial=None, usage=None):
+    """Безопасное сообщение для отчёта. partial и usage остаются внутри клиента."""
+    def __init__(self, message, *, code="model_unavailable", partial=None, usage=None,
+                 retryable=False, retry_after_seconds=None):
         super().__init__(message)
+        self.code = code
         self.partial = partial
         self.usage = usage
+        self.retryable = retryable
+        self.retry_after_seconds = retry_after_seconds
+
+
+class InvalidModelOutput(ModelError, ContractError):
+    """JSON разобран, но результат роли нарушает её контракт."""
+    def __init__(self, message):
+        super().__init__(message, code="invalid_model_output")
+
+
+# Индекс по идентичности: даже два равных по значениям контекста имеют разные кеши.
+_metadata_by_run: dict[int, tuple] = {}
 
 
 def load_environment(path=None):
@@ -60,71 +84,117 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
         return None  # Не передавать Authorization на другой адрес.
 
 
+def _set_read_timeout(response, deadline):
+    remaining = deadline - time.monotonic()
+    if remaining <= 0:
+        raise TimeoutError()
+    sock = getattr(getattr(getattr(response, "fp", None), "raw", None), "_sock", None)
+    if sock is not None:
+        sock.settimeout(remaining)
+
+
 def read_until(response, deadline):
-    """Общий лимит времени на ответ. Socket timeout его не даёт: OpenRouter шлёт пробелы-keepalive,
-    пока модель думает, и чтение может длиться бесконечно."""
+    """Обновляет таймаут для каждого чтения, включая keepalive."""
+    read = getattr(response, "read1", response.read)
     chunks = []
     while True:
-        if time.monotonic() > deadline:
+        _set_read_timeout(response, deadline)
+        chunk = read(8192)
+        if time.monotonic() >= deadline:
             raise TimeoutError()
-        sock = getattr(getattr(getattr(response, "fp", None), "raw", None), "_sock", None)
-        if sock is not None:  # Одно ожидание порции не дольше остатка общего лимита.
-            sock.settimeout(max(0.5, deadline - time.monotonic()))
-        chunk = response.read(8192)
         if not chunk:
             return b"".join(chunks)
         chunks.append(chunk)
 
 
-def provider_reason(exc):
-    """Короткая причина из тела ошибки OpenRouter (например, дневной лимит или перегрузка модели). Ключ там не содержится."""
+def _retry_after(headers):
+    value = headers.get("Retry-After", "").strip()
+    if not value:
+        return None
     try:
-        error = json.loads(exc.read(4096).decode("utf-8", "replace")).get("error", {})
-        parts = [str(error.get("message", ""))]
-        raw = (error.get("metadata") or {}).get("raw")
-        if raw:
-            parts.append(str(raw))
-        text = " | ".join(p for p in parts if p).replace("\n", " ")[:300]
-        return f". Причина от OpenRouter: {text}" if text else ""
-    except Exception:
-        return ""
+        if value.isascii() and value.isdigit():
+            return float(int(value))
+        date = parsedate_to_datetime(value)
+        if date.tzinfo is None:
+            date = date.replace(tzinfo=timezone.utc)
+        return max(0.0, (date - datetime.now(timezone.utc)).total_seconds())
+    except (TypeError, ValueError, OverflowError):
+        return None
 
 
-def request_json(path, key, timeout, payload=None):
-    data = None if payload is None else json.dumps(payload, ensure_ascii=False).encode()
+def _provider_error(status, envelope, headers):
+    error = envelope.get("error")
+    error = error if isinstance(error, dict) else {}
+    metadata = error.get("metadata")
+    metadata = metadata if isinstance(metadata, dict) else {}
+    # Текст провайдера используется только для классификации и никогда не выводится.
+    reason = f"{error.get('message', '')} {metadata.get('raw', '')}".lower()
+    quota = any(marker in reason for marker in ("per-day", "per day", "daily", "quota"))
+    transient = any(marker in reason for marker in (
+        "upstream", "temporarily", "overloaded", "too many concurrent", "per-minute", "per minute",
+    ))
+    retryable = isinstance(status, int) and (
+        500 <= status <= 599 or status == 429 and transient and not quota
+    )
+    hint = {
+        401: "проверь ключ",
+        402: "модель недоступна на бесплатном маршруте",
+        403: "проверь права доступа",
+        429: "достигнут лимит запросов",
+    }.get(status, "модель или провайдер недоступны")
+    prefix = f"OpenRouter HTTP {status}" if isinstance(status, int) else "Ошибка OpenRouter"
+    return ModelError(f"{prefix}: {hint}", usage=envelope.get("usage"), retryable=retryable,
+                      retry_after_seconds=_retry_after(headers) if retryable else None)
+
+
+def request_json(path, key, timeout, payload=None, *, on_status=None):
+    data = payload if isinstance(payload, bytes) else (
+        None if payload is None else json.dumps(payload, ensure_ascii=False).encode()
+    )
     req = urllib.request.Request(API + path, data=data, headers={"Authorization": "Bearer " + key, "Content-Type": "application/json"})
-    started = time.monotonic()
+    deadline = time.monotonic() + timeout
     try:
-        deadline = started + timeout
         with urllib.request.build_opener(NoRedirect).open(req, timeout=timeout) as response:
+            if on_status is not None:
+                on_status(response.status)
             return json.loads(read_until(response, deadline))
     except urllib.error.HTTPError as exc:
-        hint = {401: "проверь ключ", 402: "модель недоступна без оплаты; платного повтора не будет", 429: "исчерпана квота или провайдер занят; повтори позже"}.get(exc.code, "проверь доступность бесплатной модели")
-        raise ModelError(f"OpenRouter HTTP {exc.code}: {hint}{provider_reason(exc)}") from None
-    except urllib.error.URLError as exc:
-        if "CERTIFICATE_VERIFY_FAILED" in str(exc):
-            raise ModelError("Python не доверяет сертификату HTTPS; на macOS запусти Install Certificates.command из папки Python") from None
-        raise ModelError(f"Не удалось получить ответ OpenRouter за {time.monotonic() - started:.0f} с: сеть или timeout") from None
-    except (TimeoutError, OSError):
-        stage = "каталог моделей" if path == "/models" else "ответ модели"
-        raise ModelError(f"Этап «{stage}»: нет ответа за {time.monotonic() - started:.0f} с (лимит {timeout:g} с); квота могла быть списана") from None
+        with exc:
+            if on_status is not None:
+                on_status(exc.code)
+            try:
+                _set_read_timeout(exc.fp, deadline)
+                read = getattr(exc, "read1", exc.read)
+                envelope = json.loads(read(4096))
+            except (OSError, ValueError, TypeError):
+                envelope = {}
+            raise _provider_error(exc.code, envelope if isinstance(envelope, dict) else {}, exc.headers or {}) from None
+    except (urllib.error.URLError, OSError) as exc:
+        cause = exc.reason if isinstance(exc, urllib.error.URLError) else exc
+        if isinstance(cause, TimeoutError):
+            raise ModelError("Не получен ответ OpenRouter в пределах времени", code="model_timeout") from None
+        raise ModelError("Не удалось подключиться к OpenRouter") from None
     except (ValueError, TypeError):
-        raise ModelError("OpenRouter вернул некорректный JSON") from None
+        raise ModelError("OpenRouter вернул некорректный JSON", code="invalid_model_output") from None
 
 
 def check_free_model(models, model, *, vision=False):
     found = next((m for m in models if m.get("id") == model), None)
     if not found or not model.endswith(":free"):
         raise ModelError("Выбранная бесплатная модель отсутствует в актуальном каталоге")
-    pricing = found.get("pricing", {})
+    pricing = found.get("pricing")
     try:
+        if not isinstance(pricing, dict):
+            raise ValueError()
         if any(float(pricing.get(k, "1")) != 0 for k in ("prompt", "completion")):
             raise ValueError()
         if any(float(pricing.get(k, "0")) != 0 for k in ("request", "image", "web_search", "internal_reasoning")):
             raise ValueError()
     except (ValueError, TypeError):
         raise ModelError("Нулевая стоимость модели не подтверждена; запрос отменён") from None
-    if vision and "image" not in found.get("architecture", {}).get("input_modalities", []):
+    architecture = found.get("architecture")
+    modalities = architecture.get("input_modalities") if isinstance(architecture, dict) else None
+    if vision and (not isinstance(modalities, list) or "image" not in modalities):
         raise ModelError("Выбранная модель не принимает изображения")
     return found
 
@@ -142,33 +212,48 @@ def user_content(payload, images=None):
     return parts
 
 
-def chat_json(system, payload, *, model_env="TEXT_MODEL_NAME", vision=False, schema=None, schema_name="cutcraft_plan", images=None,
-              max_tokens=2200, reasoning=None):
-    if images and not vision:
-        raise ModelError("Изображения можно отправлять только модели, проверенной на image input")
-    key, model, timeout = settings(model_env)
-    metadata = request_json("/models", key, timeout)
-    found = check_free_model(metadata.get("data", []), model, vision=vision)
-    body = {"model": model, "messages": [{"role": "system", "content": system}, {"role": "user", "content": user_content(payload, images)}], "max_tokens": max_tokens, "temperature": 0.2}
-    if reasoning:
-        # Настройки рассуждений OpenRouter, например {"max_tokens": 3000} — бюджет, чтобы на ответ остались токены.
-        # Для моделей без рассуждений OpenRouter параметр пропускает. Текст рассуждений в ответ не включаем.
-        body["reasoning"] = {**reasoning, "exclude": True}
-    if schema is not None and "structured_outputs" in found.get("supported_parameters", []):
-        body["response_format"] = {"type": "json_schema", "json_schema": {"name": schema_name, "strict": True, "schema": schema}}
-    elif "response_format" in found.get("supported_parameters", []):
-        body["response_format"] = {"type": "json_object"}
-    response = request_json("/chat/completions", key, timeout, body)
-    if response.get("error"):
+def _model_metadata(response):
+    if not isinstance(response, dict) or not isinstance(response.get("data"), list):
+        raise ModelError("OpenRouter вернул некорректный каталог моделей", code="invalid_model_output")
+    if any(not isinstance(model, dict) for model in response["data"]):
+        raise ModelError("OpenRouter вернул некорректный каталог моделей", code="invalid_model_output")
+    return response["data"]
+
+
+def _usage_fields(usage):
+    def count(container, key):
+        value = container.get(key) if isinstance(container, dict) else None
+        return value if type(value) is int and value >= 0 else None
+
+    details = usage.get("completion_tokens_details") if isinstance(usage, dict) else None
+    prompt = count(usage, "prompt_tokens")
+    completion = count(usage, "completion_tokens")
+    total = count(usage, "total_tokens")
+    reasoning = count(details, "reasoning_tokens")
+    if prompt is not None and completion is not None and total != prompt + completion:
+        total = None
+    if reasoning is not None and completion is not None and reasoning > completion:
+        reasoning = None
+    return {"prompt_tokens": prompt, "completion_tokens": completion, "total_tokens": total,
+            "reasoning_tokens": reasoning, "usage_available": None not in (prompt, completion, total)}
+
+
+def _completion(response, max_tokens):
+    if isinstance(response, dict) and response.get("error"):
         raise ModelError("OpenRouter сообщил об ошибке модели")
     try:
         choice = response["choices"][0]
         if choice.get("finish_reason") == "length":
-            usage = response.get("usage") or {}
-            reasoning_tokens = (usage.get("completion_tokens_details") or {}).get("reasoning_tokens")
-            partial = (choice.get("message") or {}).get("content") or ""
-            raise ModelError(f"Ответ модели обрезан лимитом max_tokens={max_tokens} (рассуждения: {reasoning_tokens if reasoning_tokens is not None else 'нет данных'} токенов, "
-                             f"текст ответа: {len(partial)} символов); результат не принят", partial=partial, usage=usage)
+            usage = response.get("usage")
+            reasoning_tokens = _usage_fields(usage)["reasoning_tokens"]
+            partial = (choice.get("message") or {}).get("content")
+            partial = partial if isinstance(partial, str) else ""
+            reasoning_note = reasoning_tokens if reasoning_tokens is not None else "нет данных"
+            raise ModelError(
+                f"Ответ модели обрезан лимитом max_tokens={max_tokens} (рассуждения: {reasoning_note} токенов, "
+                f"текст ответа: {len(partial)} символов)",
+                code="invalid_model_output", partial=partial, usage=usage,
+            )
         text = choice["message"]["content"]
         if not isinstance(text, str):
             raise ValueError()
@@ -179,5 +264,114 @@ def chat_json(system, payload, *, model_env="TEXT_MODEL_NAME", vision=False, sch
         if not isinstance(obj, dict):
             raise ValueError()
         return obj
-    except (KeyError, IndexError, TypeError, ValueError):
-        raise ModelError("Модель не вернула JSON-объект нужного формата; автоматического повтора нет") from None
+    except (AttributeError, KeyError, IndexError, TypeError, ValueError):
+        raise ModelError("Модель не вернула JSON-объект нужного формата", code="invalid_model_output") from None
+
+
+def _attempt(runtime, kind, call_id, attempt, key, model, timeout, *, body=None, max_tokens=0):
+    metadata = kind == "model_metadata"
+    ticket = runtime.begin_attempt(kind, call_id, attempt, timeout)
+    started_at = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+    started = time.monotonic()
+    record = {"started_at": started_at, "outcome": "error", "error_code": "internal_error"}
+    if metadata:
+        record.update(request_id=ticket.request_id, kind=kind, http_status=None)
+    else:
+        record.update(call_id=ticket.call_id, stage=ticket.stage, iteration=ticket.iteration,
+                      attempt=ticket.attempt, requested_model=model, actual_model=None)
+        record.update(_usage_fields(None))
+
+    def capture_status(status):
+        if metadata:
+            record["http_status"] = status
+
+    try:
+        path = "/models" if metadata else "/chat/completions"
+        args = (path, key, ticket.timeout_seconds) if metadata else (path, key, ticket.timeout_seconds, body)
+        response = request_json(*args, on_status=capture_status)
+        if not metadata and isinstance(response, dict):
+            actual_model = response.get("model")
+            record["actual_model"] = actual_model if isinstance(actual_model, str) and actual_model.strip() else None
+            record.update(_usage_fields(response.get("usage")))
+        result = _model_metadata(response) if metadata else _completion(response, max_tokens)
+        if runtime.remaining_seconds() <= 0:
+            raise RunBudgetExceeded("Исчерпан общий срок выполнения")
+        record.update(outcome="success", error_code=None)
+        return result
+    except RunBudgetExceeded:
+        record["error_code"] = "budget_exceeded"
+        raise
+    except ModelError as exc:
+        if not metadata and exc.usage is not None:
+            record.update(_usage_fields(exc.usage))
+        if runtime.remaining_seconds() <= 0:
+            record["error_code"] = "budget_exceeded"
+            raise RunBudgetExceeded("Исчерпан общий срок выполнения") from None
+        record["error_code"] = exc.code
+        if not metadata and exc.code == "invalid_model_output":
+            record["outcome"] = "invalid_output"
+        raise
+    finally:
+        record["duration_ms"] = (time.monotonic() - started) * 1000
+        try:
+            runtime.finish_attempt(ticket, record)
+        except Exception:
+            raise ModelError("Не удалось сохранить метрики вызова", code="internal_error") from None
+
+
+def _models_for_run(runtime, key, model, timeout):
+    if runtime is None:
+        return _model_metadata(request_json("/models", key, timeout))
+    identity = id(runtime)
+    cached = _metadata_by_run.get(identity)
+    if cached is not None and cached[0]() is runtime:
+        return cached[1]
+    models = _attempt(runtime, "model_metadata", None, 1, key, model, timeout)
+
+    def discard(reference):
+        entry = _metadata_by_run.get(identity)
+        if entry is not None and entry[0] is reference:
+            del _metadata_by_run[identity]
+
+    try:
+        _metadata_by_run[identity] = (ref(runtime, discard), models)
+    except TypeError:  # Контекст без поддержки weakref остаётся рабочим без кеша.
+        pass
+    return models
+
+
+def chat_json(system, payload, *, model_env="TEXT_MODEL_NAME", vision=False, schema=None,
+              schema_name="cutcraft_plan", images=None, max_tokens=2200, reasoning=None,
+              runtime: RunContext | None = None):
+    if images and not vision:
+        raise ModelError("Изображения требуют мультимодальной модели", code="invalid_input")
+    key, model, timeout = settings(model_env)
+    content = user_content(payload, images)
+    found = check_free_model(_models_for_run(runtime, key, model, timeout), model, vision=vision)
+    body = {"model": model, "messages": [{"role": "system", "content": system},
+                                       {"role": "user", "content": content}],
+            "max_tokens": max_tokens, "temperature": 0.2}
+    if reasoning:
+        body["reasoning"] = {**reasoning, "exclude": True}
+    supported = found.get("supported_parameters") or []
+    if schema is not None and "structured_outputs" in supported:
+        body["response_format"] = {"type": "json_schema", "json_schema": {"name": schema_name, "strict": True, "schema": schema}}
+    elif "response_format" in supported:
+        body["response_format"] = {"type": "json_object"}
+    if runtime is None:
+        return _completion(request_json("/chat/completions", key, timeout, body), max_tokens)
+
+    body = json.dumps(body, ensure_ascii=False).encode("utf-8")
+    call_id = uuid4().hex
+    try:
+        return _attempt(runtime, "chat", call_id, 1, key, model, timeout, body=body, max_tokens=max_tokens)
+    except ModelError as exc:
+        if not exc.retryable:
+            raise
+        delay = runtime.retry_delay(call_id, 1, exc.retry_after_seconds)
+        if delay >= runtime.remaining_seconds():
+            raise RunBudgetExceeded("Повтор не помещается в общий срок выполнения") from None
+        time.sleep(delay)
+        if runtime.remaining_seconds() <= 0:
+            raise RunBudgetExceeded("Исчерпан общий срок выполнения") from None
+    return _attempt(runtime, "chat", call_id, 2, key, model, timeout, body=body, max_tokens=max_tokens)

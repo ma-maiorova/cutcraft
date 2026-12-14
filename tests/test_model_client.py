@@ -39,8 +39,9 @@ class ModelClientTests(unittest.TestCase):
         result = build_plan("test", c, demo=True)
         result["scenes"][0]["segment_id"] = "not-real"
         with patch("planner.chat_json", return_value=result):
-            with self.assertRaises(ValueError):
+            with self.assertRaises(ModelError) as caught:
                 build_plan("test", c)
+            self.assertEqual(caught.exception.code, "invalid_model_output")
 
     def test_strict_schema_sent_when_supported(self):
         model = {"id":"test:free","pricing":{"prompt":"0","completion":"0"},"supported_parameters":["structured_outputs"]}
@@ -77,14 +78,25 @@ class DeadlineTests(unittest.TestCase):
         self.assertEqual(read_until(io.BytesIO(b'{"a": 1}'), _time.monotonic() + 5), b'{"a": 1}')
 
 
-class ProviderReasonTests(unittest.TestCase):
-    def test_429_reason_is_shown(self):
-        import io, urllib.error
-        from model_client import provider_reason
-        body = b'{"error":{"message":"Rate limit exceeded: free-models-per-day","code":429}}'
-        exc = urllib.error.HTTPError("u", 429, "Too Many Requests", {}, io.BytesIO(body))
-        self.assertIn("free-models-per-day", provider_reason(exc))
-        self.assertEqual(provider_reason(urllib.error.HTTPError("u", 429, "x", {}, io.BytesIO(b"not json"))), "")
+class ProviderErrorTests(unittest.TestCase):
+    def test_only_explicitly_temporary_429_is_retried_and_text_is_private(self):
+        from model_client import request_json
+        from io import BytesIO
+        from urllib.error import HTTPError
+
+        for reason, retryable in (("upstream rate limited", True), ("free-models-per-day", False),
+                                  ("rate limited", False), ("upstream daily quota", False)):
+            with self.subTest(reason=reason):
+                body = json.dumps({"error": {"message": f"{reason}: provider-private"}}).encode()
+                error = HTTPError("https://openrouter.ai/api/v1/chat/completions", 429,
+                                  "Too Many Requests", {"Retry-After": "2"}, BytesIO(body))
+                with patch("model_client.urllib.request.build_opener") as opener:
+                    opener.return_value.open.side_effect = error
+                    with self.assertRaises(ModelError) as caught:
+                        request_json("/chat/completions", "example", 10, {})
+                self.assertEqual(caught.exception.retryable, retryable)
+                self.assertEqual(caught.exception.retry_after_seconds, 2 if retryable else None)
+                self.assertNotIn("provider-private", str(caught.exception))
 
 
 class TruncationTests(unittest.TestCase):
