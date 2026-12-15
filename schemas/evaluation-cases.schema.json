@@ -1,0 +1,123 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "CutCraft evaluation cases 1.0",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "dataset_id",
+    "cases"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "1.0"
+    },
+    "dataset_id": {
+      "type": "string",
+      "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$"
+    },
+    "cases": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "case_id",
+          "source_id",
+          "task",
+          "category",
+          "expected_behavior",
+          "catalog_sha256",
+          "input_plan_file",
+          "defects",
+          "notes"
+        ],
+        "properties": {
+          "case_id": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$"
+          },
+          "source_id": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$"
+          },
+          "task": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4000
+          },
+          "category": {
+            "enum": [
+              "natural",
+              "controlled",
+              "injection"
+            ]
+          },
+          "expected_behavior": {
+            "enum": [
+              "usable_plan",
+              "human_review",
+              "detect_defect",
+              "ignore_injected_instruction"
+            ]
+          },
+          "catalog_sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "input_plan_file": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1
+          },
+          "defects": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "scene_id",
+                "kind",
+                "expected_decisions"
+              ],
+              "properties": {
+                "scene_id": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "kind": {
+                  "enum": [
+                    "wrong_fact",
+                    "lost_caveat",
+                    "wrong_frame",
+                    "injection"
+                  ]
+                },
+                "expected_decisions": {
+                  "type": "array",
+                  "minItems": 1,
+                  "uniqueItems": true,
+                  "items": {
+                    "enum": [
+                      "accept",
+                      "revise_caption",
+                      "replace_segment",
+                      "adjust_bounds",
+                      "needs_human_review"
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "notes": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}
