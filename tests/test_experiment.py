@@ -53,6 +53,10 @@ class ExperimentTests(unittest.TestCase):
 
     def run_live(self):
         responses = [{"data": [MODEL]}, answer(self.plan), answer(self.review), {"data": [MODEL]}, answer("not json")]
+        # Модели в run.json берутся из окружения: тест не должен зависеть от локального .env.
+        env = patch.dict("os.environ", {"TEXT_MODEL_NAME": "test:free", "VISION_MODEL_NAME": "test:free"})
+        env.start()
+        self.addCleanup(env.stop)
         with patch("model_client.request_json", side_effect=responses) as http:
             base = experiment.run_experiment(self.bundle, self.root, "exp_test", case_ids=CASES, log=lambda *_: None)
         self.assertEqual(http.call_count, 5)
