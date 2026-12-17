@@ -159,6 +159,47 @@ class ServiceTests(unittest.TestCase):
         status, _, data = self.json("POST", f"{API}/runs", {"source_id": SOURCE, "task": TASK})
         self.assertEqual((status, data["error"]["code"]), (429, "daily_limit"))
 
+    def test_one_active_five_waiting_and_daily_limit_survives_restart(self):
+        # Как на стенде: один запуск выполняется, пять ждут, шестой ожидающий получает queue_full.
+        release = threading.Event()
+        self.addCleanup(release.set)
+
+        def slow_run(task, catalog, run_dir, demo, **kwargs):
+            release.wait(10)
+            record = json.loads((run_dir / "run.json").read_text(encoding="utf-8"))
+            record.update(state="finished", result_status="accepted")
+            (run_dir / "run.json").write_text(json.dumps(record), encoding="utf-8")
+            return "accepted"
+        with patch("service.settings", return_value=("k", "m:free", 60)), \
+                patch("service.orchestrator.run", side_effect=slow_run):
+            self.start(demo=False, daily_live_runs=7)
+            created = []
+            for n in range(6):
+                status, headers, data = self.json("POST", f"{API}/runs", {"source_id": SOURCE, "task": f"{TASK} {n}"})
+                self.assertEqual(status, 202)
+                created.append(data["run"]["run_id"])
+                if n == 0:
+                    for _ in range(100):  # первый запуск забирает фоновый поток
+                        if self.json("GET", f"{API}/runs/{created[0]}")[2]["run"]["queue_position"] is None:
+                            break
+                        time.sleep(0.02)
+            positions = [self.json("GET", f"{API}/runs/{run_id}")[2]["run"]["queue_position"] for run_id in created]
+            self.assertEqual(positions, [None, 1, 2, 3, 4, 5])
+            status, headers, data = self.json("POST", f"{API}/runs", {"source_id": SOURCE, "task": TASK})
+            self.assertEqual((status, data["error"]["code"], headers["Retry-After"]), (429, "queue_full", "60"))
+            self.assertEqual(self.json("GET", f"{API}/health")[2]["queue"], 5)
+            release.set()
+            for run_id in created:
+                self.wait(run_id)
+            status, _, data = self.json("POST", f"{API}/runs", {"source_id": SOURCE, "task": TASK})
+            self.assertEqual(status, 202)  # седьмой живой запуск за сутки
+            self.wait(data["run"]["run_id"])
+            status, _, data = self.json("POST", f"{API}/runs", {"source_id": SOURCE, "task": TASK})
+            self.assertEqual((status, data["error"]["code"]), (429, "daily_limit"))
+            # Перезапуск сервиса не обнуляет дневной лимит: он считается по request.json.
+            restarted = Service(Config(demo=False, runs=self.runs, daily_live_runs=7))
+            self.assertEqual(restarted.live_runs_today(), 7)
+
     def test_live_mode_without_key_is_reported(self):
         with patch("service.settings", side_effect=ModelError("Заполни OPENROUTER_API_KEY в локальном .env")):
             self.start(demo=False)

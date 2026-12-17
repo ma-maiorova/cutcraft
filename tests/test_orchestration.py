@@ -97,10 +97,34 @@ class OrchestrationTests(unittest.TestCase):
             if error is None:
                 status = run(TASK, CATALOG, self.out, limits=limits)
                 self.assertFalse(script.steps, "Не все запланированные ответы использованы")
+                self.check_metrics(script)
                 return status, script
             with self.assertRaises(error) as caught:
                 run(TASK, CATALOG, self.out, limits=limits)
+            self.check_metrics(script)
             return caught.exception, script
+
+    def check_metrics(self, script):
+        """Сверка metrics/*.jsonl, run.json → usage и фактических HTTP-запросов в любом исходе запуска."""
+        usage = self.read("run.json")["usage"]
+        calls = self.calls()
+        metadata = read_metrics(self.out / "metrics", "model_metadata")
+        stages = read_metrics(self.out / "metrics", "stage")
+        if not usage["metrics_complete"]:
+            return  # запись метрик сломана намеренно: проверяется отдельно
+        sent = sum(1 for path, _ in script.calls if path == "/chat/completions")
+        self.assertEqual(len(calls), sent, "каждая выполненная попытка записана один раз, отказ до HTTP — ни разу")
+        self.assertEqual(usage["model_attempts"], len(calls))
+        self.assertEqual(usage["retries"], sum(c["attempt"] > 1 for c in calls))
+        self.assertEqual(usage["metadata_requests"], len(metadata))
+        self.assertEqual(len({r["request_id"] for r in calls + metadata}), len(calls) + len(metadata))
+        known = [c for c in calls if c["usage_available"]]
+        self.assertEqual((usage["attempts_with_usage"], usage["attempts_without_usage"]),
+                         (len(known), len(calls) - len(known)))
+        self.assertEqual(usage["total_tokens"], sum(c["total_tokens"] for c in known))
+        self.assertEqual(usage["tokens_complete"], len(known) == len(calls))
+        self.assertEqual(sum(s["model_attempts"] for s in stages), len(calls))
+        self.assertTrue(all(c["run_id"] == self.read("run.json")["run_id"] for c in calls + metadata))
 
     def read(self, name):
         return json.loads((self.out / name).read_text(encoding="utf-8"))
@@ -339,6 +363,22 @@ class OrchestrationTests(unittest.TestCase):
         self.assertEqual(run_file["error"]["code"], "internal_error")
         self.assertNotIn("/private/path", json.dumps(run_file, ensure_ascii=False))
         self.assertFalse(run_file["usage"]["metrics_complete"])
+
+    def test_stage_metrics_failure_at_finish_is_not_success(self):
+        original = JsonlMetrics.__call__
+
+        def broken(self, kind, record):
+            if kind == "stage" and record["stage"] == "finish":
+                raise OSError("/private/path")
+            return original(self, kind, record)
+        with patch.object(JsonlMetrics, "__call__", broken):
+            exc, _ = self.go([models(), chat(self.plan), chat(review(self.ids))], error=Exception)
+        run_file = self.read("run.json")
+        self.assertEqual((run_file["result_status"], run_file["error"]["code"]), ("failed", "internal_error"))
+        self.assertIsNone(run_file["artifacts"]["final_plan"])
+        self.assertFalse(run_file["usage"]["metrics_complete"])
+        self.assertEqual(self.read("status.json")["status"], "failed")
+        self.assertNotIn("/private/path", json.dumps(run_file, ensure_ascii=False))
 
     def test_rating_kit_reads_run_file(self):
         from scripts.rating_kit import run_state
