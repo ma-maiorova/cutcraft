@@ -1,0 +1,184 @@
+{
+  "source_id": "ryazan-post",
+  "title": "Интервью с Ольгой Дворецковой — Рязанский почтамт",
+  "source_url": "https://commons.wikimedia.org/wiki/File:Интервью_с_Ольгой_Дворецковой.ogv",
+  "usage_note": "Телекомпания «Город», CC BY 3.0 https://creativecommons.org/licenses/by/3.0/ — первые 150 секунд, конвертация в MP4, кадры, транскрипт, нарезка и субтитры.",
+  "notes": "Whisper large-v3-turbo, частичная редактура. Незаконченная последняя фраза исключена из монтажа.",
+  "schema_version": "1.0",
+  "catalog_file": "catalog.json",
+  "catalog_sha256": "a6ac50822a8b6544c945667c4701547cc08bd6d52d395db4a9592c253918ef40",
+  "assets_are_real": true,
+  "checks": [
+    {
+      "segment_id": "s1",
+      "state": "unverified",
+      "notes": "Ожидает ручной сверки речи и границ."
+    },
+    {
+      "segment_id": "s2",
+      "state": "unverified",
+      "notes": "Ожидает ручной сверки речи и границ."
+    },
+    {
+      "segment_id": "s3",
+      "state": "unverified",
+      "notes": "Ожидает ручной сверки речи и границ."
+    },
+    {
+      "segment_id": "s4",
+      "state": "unverified",
+      "notes": "Ожидает ручной сверки речи и границ."
+    },
+    {
+      "segment_id": "s5",
+      "state": "unverified",
+      "notes": "Ожидает ручной сверки речи и границ."
+    },
+    {
+      "segment_id": "s6",
+      "state": "unverified",
+      "notes": "Ожидает ручной сверки речи и границ."
+    },
+    {
+      "segment_id": "s7",
+      "state": "unverified",
+      "notes": "Ожидает ручной сверки речи и границ."
+    },
+    {
+      "segment_id": "s8",
+      "state": "unverified",
+      "notes": "Ожидает ручной сверки речи и границ."
+    },
+    {
+      "segment_id": "s9",
+      "state": "unverified",
+      "notes": "Ожидает ручной сверки речи и границ."
+    },
+    {
+      "segment_id": "s10",
+      "state": "unverified",
+      "notes": "Ожидает ручной сверки речи и границ."
+    },
+    {
+      "segment_id": "s11",
+      "state": "unverified",
+      "notes": "Ожидает ручной сверки речи и границ."
+    },
+    {
+      "segment_id": "s12",
+      "state": "unverified",
+      "notes": "Ожидает ручной сверки речи и границ."
+    },
+    {
+      "segment_id": "s13",
+      "state": "unverified",
+      "notes": "Ожидает ручной сверки речи и границ."
+    },
+    {
+      "segment_id": "s14",
+      "state": "unverified",
+      "notes": "Ожидает ручной сверки речи и границ."
+    },
+    {
+      "segment_id": "s15",
+      "state": "unverified",
+      "notes": "Ожидает ручной сверки речи и границ."
+    },
+    {
+      "segment_id": "s16",
+      "state": "unverified",
+      "notes": "Ожидает ручной сверки речи и границ."
+    },
+    {
+      "segment_id": "s17",
+      "state": "unverified",
+      "notes": "Ожидает ручной сверки речи и границ."
+    }
+  ],
+  "assets": [
+    {
+      "file": "frames/s10_1.jpg",
+      "sha256": "665a5311c6dc6bf675e00f08365966faf7d4537e6c2f8f062ee11f00362dce5d"
+    },
+    {
+      "file": "frames/s10_2.jpg",
+      "sha256": "f2c05d5314244d47d337614a43fcb300e1bfdcc60b8eb3b498cfa29535c0b6f7"
+    },
+    {
+      "file": "frames/s11_1.jpg",
+      "sha256": "855879ad0926c2ecbe304a63f7e76442b14c89ea96788e6c44e6bb9c8c71231b"
+    },
+    {
+      "file": "frames/s12_1.jpg",
+      "sha256": "a0539942bdb6800d4549013bb85a09cbf88289af95f619051ac6ebc18694027b"
+    },
+    {
+      "file": "frames/s13_1.jpg",
+      "sha256": "374bb30e934ed1c0202daae5e390d2c9662dbf67e89b96c65ba13e71fe7f4238"
+    },
+    {
+      "file": "frames/s14_1.jpg",
+      "sha256": "760f56a41909848502b2b0045e40d07f3aaefd2bb2e6f9821dc70c32829abe52"
+    },
+    {
+      "file": "frames/s14_2.jpg",
+      "sha256": "854c8edffbec87b7d9d03565f6a733bbad1307ff7fe520e6883d7ec9052f49a2"
+    },
+    {
+      "file": "frames/s15_1.jpg",
+      "sha256": "34749b7ffa45c786baa1a35488b0044f387467f6ce40f82fb94fc3a81a86a7ca"
+    },
+    {
+      "file": "frames/s16_1.jpg",
+      "sha256": "c69430d732025b155bb91da81013c499ddd9b40207f4115c90c3ee8938a54866"
+    },
+    {
+      "file": "frames/s17_1.jpg",
+      "sha256": "4427d43ffab7ede17cf3372a1eae6af798260d263ad3971eaeb102ef28f65407"
+    },
+    {
+      "file": "frames/s1_1.jpg",
+      "sha256": "0598a291e6cd94ab85da5a49d2139b8c4174914509a8b30c3c25f599997ac231"
+    },
+    {
+      "file": "frames/s1_2.jpg",
+      "sha256": "9a9cb75f837d9e59dd112a61544d90b5df5c9dc8a6520633bcc7ca4f0fb40250"
+    },
+    {
+      "file": "frames/s2_1.jpg",
+      "sha256": "511924eb4aac889d007f36b7fd1c932dfb1bed72918dc0a87f79fa8a30d52f99"
+    },
+    {
+      "file": "frames/s3_1.jpg",
+      "sha256": "0a4c62ce455d9a09452e102b67620e907f05b9803db05b15471c301345461165"
+    },
+    {
+      "file": "frames/s4_1.jpg",
+      "sha256": "520972293e4ffc91ee432c793a3e1a561a0d9974ed8d75948395a791168dcc49"
+    },
+    {
+      "file": "frames/s5_1.jpg",
+      "sha256": "eeee1c0f4a874299f1569025e23f23139cb6e81162deca4b55628f694e08f848"
+    },
+    {
+      "file": "frames/s5_2.jpg",
+      "sha256": "aaf99919d8ccb585f81d4a5289b394d11e50cc4df40ff946827faad23d3e1435"
+    },
+    {
+      "file": "frames/s6_1.jpg",
+      "sha256": "3c86373a04fd6d34215ce48a7c04c74548e4d378fd55f95a91fb6035fa74d690"
+    },
+    {
+      "file": "frames/s7_1.jpg",
+      "sha256": "6aaf9cab1c16346fadcd7172126d9ae462bc3ceaae388a4755f0fa93862115b5"
+    },
+    {
+      "file": "frames/s8_1.jpg",
+      "sha256": "536e82f1a61330b72b5bd8371d8bf8476da4db90bbe4a1800ecef8ea4b06e10b"
+    },
+    {
+      "file": "frames/s9_1.jpg",
+      "sha256": "d62aaab134702b480e5168713f37e8213d2074b250d0f713afe2a69318a0209a"
+    }
+  ]
+}

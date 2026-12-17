@@ -1,0 +1,21 @@
+FROM python:3.12-slim
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 HOME=/home/studio \
+    GRADIO_ANALYTICS_ENABLED=False GRADIO_SERVER_NAME=0.0.0.0 GRADIO_SERVER_PORT=7860 \
+    OMP_NUM_THREADS=2 OPENBLAS_NUM_THREADS=1
+RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg fonts-dejavu-core \
+    && rm -rf /var/lib/apt/lists/* && useradd --create-home --uid 1000 studio
+WORKDIR /app
+COPY requirements-web.txt requirements-ingest.txt ./
+RUN pip install --no-cache-dir --timeout 120 -r requirements-web.txt
+COPY studio.py main.py contracts.py planner.py render.py reviewer.py model_client.py runtime_protocols.py run_context.py evaluation.py ./
+COPY data data
+COPY media media
+COPY scripts scripts
+COPY prompts prompts
+COPY schemas schemas
+COPY web.py studio.css ./
+ENV TEXT_MODEL_NAME=z-ai/glm-5.3:free VISION_MODEL_NAME=nvidia/nemotron-3.5-super-vl:free MODEL_TIMEOUT_SECONDS=120
+USER 1000
+EXPOSE 7860
+HEALTHCHECK --interval=30s --timeout=8s --start-period=60s CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:7860/', timeout=5)"
+CMD ["python", "web.py"]

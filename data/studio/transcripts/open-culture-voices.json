@@ -1,0 +1,1635 @@
+{
+  "model": "large-v3-turbo",
+  "language": "en",
+  "duration": 133.16625,
+  "segments": [
+    {
+      "start": 1.65,
+      "end": 7.35,
+      "text": " Hello and welcome to Creative Commons Open Culture Voices, a series of short interviews",
+      "words": [
+        {
+          "start": 1.65,
+          "end": 2.21,
+          "word": " Hello"
+        },
+        {
+          "start": 2.21,
+          "end": 2.67,
+          "word": " and"
+        },
+        {
+          "start": 2.67,
+          "end": 2.99,
+          "word": " welcome"
+        },
+        {
+          "start": 2.99,
+          "end": 3.23,
+          "word": " to"
+        },
+        {
+          "start": 3.23,
+          "end": 3.45,
+          "word": " Creative"
+        },
+        {
+          "start": 3.45,
+          "end": 3.83,
+          "word": " Commons"
+        },
+        {
+          "start": 3.83,
+          "end": 4.27,
+          "word": " Open"
+        },
+        {
+          "start": 4.27,
+          "end": 4.71,
+          "word": " Culture"
+        },
+        {
+          "start": 4.71,
+          "end": 5.19,
+          "word": " Voices,"
+        },
+        {
+          "start": 5.45,
+          "end": 5.81,
+          "word": " a"
+        },
+        {
+          "start": 5.81,
+          "end": 6.15,
+          "word": " series"
+        },
+        {
+          "start": 6.15,
+          "end": 6.55,
+          "word": " of"
+        },
+        {
+          "start": 6.55,
+          "end": 6.85,
+          "word": " short"
+        },
+        {
+          "start": 6.85,
+          "end": 7.35,
+          "word": " interviews"
+        }
+      ]
+    },
+    {
+      "start": 7.35,
+      "end": 12.37,
+      "text": " with OpenGLAM experts from around the world. My name is Brigitte Vizna and I'm the Director of",
+      "words": [
+        {
+          "start": 7.35,
+          "end": 7.67,
+          "word": " with"
+        },
+        {
+          "start": 7.67,
+          "end": 8.21,
+          "word": " OpenGLAM"
+        },
+        {
+          "start": 8.21,
+          "end": 8.69,
+          "word": " experts"
+        },
+        {
+          "start": 8.69,
+          "end": 8.95,
+          "word": " from"
+        },
+        {
+          "start": 8.95,
+          "end": 9.21,
+          "word": " around"
+        },
+        {
+          "start": 9.21,
+          "end": 9.35,
+          "word": " the"
+        },
+        {
+          "start": 9.35,
+          "end": 9.61,
+          "word": " world."
+        },
+        {
+          "start": 10.09,
+          "end": 10.37,
+          "word": " My"
+        },
+        {
+          "start": 10.37,
+          "end": 10.47,
+          "word": " name"
+        },
+        {
+          "start": 10.47,
+          "end": 10.67,
+          "word": " is"
+        },
+        {
+          "start": 10.67,
+          "end": 10.97,
+          "word": " Brigitte"
+        },
+        {
+          "start": 10.97,
+          "end": 11.33,
+          "word": " Vizna"
+        },
+        {
+          "start": 11.33,
+          "end": 11.61,
+          "word": " and"
+        },
+        {
+          "start": 11.61,
+          "end": 11.77,
+          "word": " I'm"
+        },
+        {
+          "start": 11.77,
+          "end": 11.87,
+          "word": " the"
+        },
+        {
+          "start": 11.87,
+          "end": 12.15,
+          "word": " Director"
+        },
+        {
+          "start": 12.15,
+          "end": 12.37,
+          "word": " of"
+        }
+      ]
+    },
+    {
+      "start": 12.37,
+      "end": 18.01,
+      "text": " Policy, Open Culture and GLAM at Creative Commons. And I'm Camille Françoise, CCIS GLAM Manager.",
+      "words": [
+        {
+          "start": 12.37,
+          "end": 12.77,
+          "word": " Policy,"
+        },
+        {
+          "start": 12.95,
+          "end": 13.17,
+          "word": " Open"
+        },
+        {
+          "start": 13.17,
+          "end": 13.53,
+          "word": " Culture"
+        },
+        {
+          "start": 13.53,
+          "end": 13.75,
+          "word": " and"
+        },
+        {
+          "start": 13.75,
+          "end": 14.09,
+          "word": " GLAM"
+        },
+        {
+          "start": 14.09,
+          "end": 14.29,
+          "word": " at"
+        },
+        {
+          "start": 14.29,
+          "end": 14.51,
+          "word": " Creative"
+        },
+        {
+          "start": 14.51,
+          "end": 14.93,
+          "word": " Commons."
+        },
+        {
+          "start": 15.55,
+          "end": 15.75,
+          "word": " And"
+        },
+        {
+          "start": 15.75,
+          "end": 15.93,
+          "word": " I'm"
+        },
+        {
+          "start": 15.93,
+          "end": 16.21,
+          "word": " Camille"
+        },
+        {
+          "start": 16.21,
+          "end": 16.79,
+          "word": " Françoise,"
+        },
+        {
+          "start": 16.99,
+          "end": 17.39,
+          "word": " CCIS"
+        },
+        {
+          "start": 17.39,
+          "end": 17.65,
+          "word": " GLAM"
+        },
+        {
+          "start": 17.65,
+          "end": 18.01,
+          "word": " Manager."
+        }
+      ]
+    },
+    {
+      "start": 18.35,
+      "end": 22.53,
+      "text": " By the way, GLAM stands for Galleries, Libraries, Archives and Museums.",
+      "words": [
+        {
+          "start": 18.35,
+          "end": 18.65,
+          "word": " By"
+        },
+        {
+          "start": 18.65,
+          "end": 18.83,
+          "word": " the"
+        },
+        {
+          "start": 18.83,
+          "end": 19.01,
+          "word": " way,"
+        },
+        {
+          "start": 19.47,
+          "end": 19.65,
+          "word": " GLAM"
+        },
+        {
+          "start": 19.65,
+          "end": 19.83,
+          "word": " stands"
+        },
+        {
+          "start": 19.83,
+          "end": 20.17,
+          "word": " for"
+        },
+        {
+          "start": 20.17,
+          "end": 20.73,
+          "word": " Galleries,"
+        },
+        {
+          "start": 20.87,
+          "end": 21.29,
+          "word": " Libraries,"
+        },
+        {
+          "start": 21.41,
+          "end": 21.69,
+          "word": " Archives"
+        },
+        {
+          "start": 21.69,
+          "end": 21.91,
+          "word": " and"
+        },
+        {
+          "start": 21.91,
+          "end": 22.53,
+          "word": " Museums."
+        }
+      ]
+    },
+    {
+      "start": 23.17,
+      "end": 27.65,
+      "text": " And together we run the OpenGLAM Open Culture Program at Creative Commons,",
+      "words": [
+        {
+          "start": 23.17,
+          "end": 23.67,
+          "word": " And"
+        },
+        {
+          "start": 23.67,
+          "end": 23.99,
+          "word": " together"
+        },
+        {
+          "start": 23.99,
+          "end": 24.37,
+          "word": " we"
+        },
+        {
+          "start": 24.37,
+          "end": 24.63,
+          "word": " run"
+        },
+        {
+          "start": 24.63,
+          "end": 24.81,
+          "word": " the"
+        },
+        {
+          "start": 24.81,
+          "end": 25.51,
+          "word": " OpenGLAM"
+        },
+        {
+          "start": 25.51,
+          "end": 25.83,
+          "word": " Open"
+        },
+        {
+          "start": 25.83,
+          "end": 26.19,
+          "word": " Culture"
+        },
+        {
+          "start": 26.19,
+          "end": 26.55,
+          "word": " Program"
+        },
+        {
+          "start": 26.55,
+          "end": 26.97,
+          "word": " at"
+        },
+        {
+          "start": 26.97,
+          "end": 27.21,
+          "word": " Creative"
+        },
+        {
+          "start": 27.21,
+          "end": 27.65,
+          "word": " Commons,"
+        }
+      ]
+    },
+    {
+      "start": 27.65,
+      "end": 31.83,
+      "text": " which aims to promote better sharing of cultural heritage in GLAM collections.",
+      "words": [
+        {
+          "start": 27.65,
+          "end": 28.29,
+          "word": " which"
+        },
+        {
+          "start": 28.29,
+          "end": 28.55,
+          "word": " aims"
+        },
+        {
+          "start": 28.55,
+          "end": 28.73,
+          "word": " to"
+        },
+        {
+          "start": 28.73,
+          "end": 29.07,
+          "word": " promote"
+        },
+        {
+          "start": 29.07,
+          "end": 29.35,
+          "word": " better"
+        },
+        {
+          "start": 29.35,
+          "end": 29.75,
+          "word": " sharing"
+        },
+        {
+          "start": 29.75,
+          "end": 30.05,
+          "word": " of"
+        },
+        {
+          "start": 30.05,
+          "end": 30.37,
+          "word": " cultural"
+        },
+        {
+          "start": 30.37,
+          "end": 30.81,
+          "word": " heritage"
+        },
+        {
+          "start": 30.81,
+          "end": 31.13,
+          "word": " in"
+        },
+        {
+          "start": 31.13,
+          "end": 31.37,
+          "word": " GLAM"
+        },
+        {
+          "start": 31.37,
+          "end": 31.83,
+          "word": " collections."
+        }
+      ]
+    },
+    {
+      "start": 32.21,
+      "end": 37.67,
+      "text": " With Open Culture Voices, we're thrilled to bring you various perspectives from dozens of experts speaking",
+      "words": [
+        {
+          "start": 32.21,
+          "end": 32.77,
+          "word": " With"
+        },
+        {
+          "start": 32.77,
+          "end": 33.05,
+          "word": " Open"
+        },
+        {
+          "start": 33.05,
+          "end": 33.39,
+          "word": " Culture"
+        },
+        {
+          "start": 33.39,
+          "end": 33.81,
+          "word": " Voices,"
+        },
+        {
+          "start": 33.95,
+          "end": 34.25,
+          "word": " we're"
+        },
+        {
+          "start": 34.25,
+          "end": 34.53,
+          "word": " thrilled"
+        },
+        {
+          "start": 34.53,
+          "end": 34.69,
+          "word": " to"
+        },
+        {
+          "start": 34.69,
+          "end": 34.87,
+          "word": " bring"
+        },
+        {
+          "start": 34.87,
+          "end": 35.01,
+          "word": " you"
+        },
+        {
+          "start": 35.01,
+          "end": 35.37,
+          "word": " various"
+        },
+        {
+          "start": 35.37,
+          "end": 35.93,
+          "word": " perspectives"
+        },
+        {
+          "start": 35.93,
+          "end": 36.25,
+          "word": " from"
+        },
+        {
+          "start": 36.25,
+          "end": 36.63,
+          "word": " dozens"
+        },
+        {
+          "start": 36.63,
+          "end": 36.91,
+          "word": " of"
+        },
+        {
+          "start": 36.91,
+          "end": 37.31,
+          "word": " experts"
+        },
+        {
+          "start": 37.31,
+          "end": 37.67,
+          "word": " speaking"
+        }
+      ]
+    },
+    {
+      "start": 37.67,
+      "end": 42.13,
+      "text": " in many different languages on what it's like to open up heritage content online.",
+      "words": [
+        {
+          "start": 37.67,
+          "end": 37.95,
+          "word": " in"
+        },
+        {
+          "start": 37.95,
+          "end": 38.19,
+          "word": " many"
+        },
+        {
+          "start": 38.19,
+          "end": 38.59,
+          "word": " different"
+        },
+        {
+          "start": 38.59,
+          "end": 39.01,
+          "word": " languages"
+        },
+        {
+          "start": 39.01,
+          "end": 39.71,
+          "word": " on"
+        },
+        {
+          "start": 39.71,
+          "end": 39.87,
+          "word": " what"
+        },
+        {
+          "start": 39.87,
+          "end": 40.09,
+          "word": " it's"
+        },
+        {
+          "start": 40.09,
+          "end": 40.27,
+          "word": " like"
+        },
+        {
+          "start": 40.27,
+          "end": 40.41,
+          "word": " to"
+        },
+        {
+          "start": 40.41,
+          "end": 40.71,
+          "word": " open"
+        },
+        {
+          "start": 40.71,
+          "end": 40.87,
+          "word": " up"
+        },
+        {
+          "start": 40.87,
+          "end": 41.21,
+          "word": " heritage"
+        },
+        {
+          "start": 41.21,
+          "end": 41.63,
+          "word": " content"
+        },
+        {
+          "start": 41.63,
+          "end": 42.13,
+          "word": " online."
+        }
+      ]
+    },
+    {
+      "start": 42.89,
+      "end": 49.89,
+      "text": " We ask all our guests the same questions. What are the main benefits of OpenGLAM? What are the barriers?",
+      "words": [
+        {
+          "start": 42.89,
+          "end": 43.49,
+          "word": " We"
+        },
+        {
+          "start": 43.49,
+          "end": 43.75,
+          "word": " ask"
+        },
+        {
+          "start": 43.75,
+          "end": 43.97,
+          "word": " all"
+        },
+        {
+          "start": 43.97,
+          "end": 44.13,
+          "word": " our"
+        },
+        {
+          "start": 44.13,
+          "end": 44.59,
+          "word": " guests"
+        },
+        {
+          "start": 44.59,
+          "end": 44.91,
+          "word": " the"
+        },
+        {
+          "start": 44.91,
+          "end": 45.09,
+          "word": " same"
+        },
+        {
+          "start": 45.09,
+          "end": 45.59,
+          "word": " questions."
+        },
+        {
+          "start": 46.07,
+          "end": 46.63,
+          "word": " What"
+        },
+        {
+          "start": 46.63,
+          "end": 46.75,
+          "word": " are"
+        },
+        {
+          "start": 46.75,
+          "end": 46.87,
+          "word": " the"
+        },
+        {
+          "start": 46.87,
+          "end": 47.05,
+          "word": " main"
+        },
+        {
+          "start": 47.05,
+          "end": 47.55,
+          "word": " benefits"
+        },
+        {
+          "start": 47.55,
+          "end": 47.83,
+          "word": " of"
+        },
+        {
+          "start": 47.83,
+          "end": 48.37,
+          "word": " OpenGLAM?"
+        },
+        {
+          "start": 48.59,
+          "end": 49.09,
+          "word": " What"
+        },
+        {
+          "start": 49.09,
+          "end": 49.31,
+          "word": " are"
+        },
+        {
+          "start": 49.31,
+          "end": 49.49,
+          "word": " the"
+        },
+        {
+          "start": 49.49,
+          "end": 49.89,
+          "word": " barriers?"
+        }
+      ]
+    },
+    {
+      "start": 50.57,
+      "end": 54.95,
+      "text": " Could you share something someone told you that opened up your eyes and mind about OpenGLAM?",
+      "words": [
+        {
+          "start": 50.57,
+          "end": 50.87,
+          "word": " Could"
+        },
+        {
+          "start": 50.87,
+          "end": 50.99,
+          "word": " you"
+        },
+        {
+          "start": 50.99,
+          "end": 51.19,
+          "word": " share"
+        },
+        {
+          "start": 51.19,
+          "end": 51.53,
+          "word": " something"
+        },
+        {
+          "start": 51.53,
+          "end": 51.91,
+          "word": " someone"
+        },
+        {
+          "start": 51.91,
+          "end": 52.25,
+          "word": " told"
+        },
+        {
+          "start": 52.25,
+          "end": 52.53,
+          "word": " you"
+        },
+        {
+          "start": 52.53,
+          "end": 52.91,
+          "word": " that"
+        },
+        {
+          "start": 52.91,
+          "end": 53.15,
+          "word": " opened"
+        },
+        {
+          "start": 53.15,
+          "end": 53.31,
+          "word": " up"
+        },
+        {
+          "start": 53.31,
+          "end": 53.45,
+          "word": " your"
+        },
+        {
+          "start": 53.45,
+          "end": 53.71,
+          "word": " eyes"
+        },
+        {
+          "start": 53.71,
+          "end": 53.87,
+          "word": " and"
+        },
+        {
+          "start": 53.87,
+          "end": 54.09,
+          "word": " mind"
+        },
+        {
+          "start": 54.09,
+          "end": 54.37,
+          "word": " about"
+        },
+        {
+          "start": 54.37,
+          "end": 54.95,
+          "word": " OpenGLAM?"
+        }
+      ]
+    },
+    {
+      "start": 54.95,
+      "end": 59.71,
+      "text": " And do you have a personal message to those hesitating to open up collections?",
+      "words": [
+        {
+          "start": 54.95,
+          "end": 55.73,
+          "word": " And"
+        },
+        {
+          "start": 55.73,
+          "end": 55.89,
+          "word": " do"
+        },
+        {
+          "start": 55.89,
+          "end": 56.07,
+          "word": " you"
+        },
+        {
+          "start": 56.07,
+          "end": 56.47,
+          "word": " have"
+        },
+        {
+          "start": 56.47,
+          "end": 56.79,
+          "word": " a"
+        },
+        {
+          "start": 56.79,
+          "end": 57.19,
+          "word": " personal"
+        },
+        {
+          "start": 57.19,
+          "end": 57.61,
+          "word": " message"
+        },
+        {
+          "start": 57.61,
+          "end": 57.93,
+          "word": " to"
+        },
+        {
+          "start": 57.93,
+          "end": 58.15,
+          "word": " those"
+        },
+        {
+          "start": 58.15,
+          "end": 58.57,
+          "word": " hesitating"
+        },
+        {
+          "start": 58.57,
+          "end": 58.79,
+          "word": " to"
+        },
+        {
+          "start": 58.79,
+          "end": 59.03,
+          "word": " open"
+        },
+        {
+          "start": 59.03,
+          "end": 59.25,
+          "word": " up"
+        },
+        {
+          "start": 59.25,
+          "end": 59.71,
+          "word": " collections?"
+        }
+      ]
+    },
+    {
+      "start": 60.85,
+      "end": 67.19,
+      "text": " And their insights zero in on key advantages, but also reveal the hurdles that still stand in the way.",
+      "words": [
+        {
+          "start": 60.85,
+          "end": 61.53,
+          "word": " And"
+        },
+        {
+          "start": 61.53,
+          "end": 61.81,
+          "word": " their"
+        },
+        {
+          "start": 61.81,
+          "end": 62.53,
+          "word": " insights"
+        },
+        {
+          "start": 62.53,
+          "end": 62.99,
+          "word": " zero"
+        },
+        {
+          "start": 62.99,
+          "end": 63.21,
+          "word": " in"
+        },
+        {
+          "start": 63.21,
+          "end": 63.37,
+          "word": " on"
+        },
+        {
+          "start": 63.37,
+          "end": 63.65,
+          "word": " key"
+        },
+        {
+          "start": 63.65,
+          "end": 64.15,
+          "word": " advantages,"
+        },
+        {
+          "start": 64.15,
+          "end": 64.51,
+          "word": " but"
+        },
+        {
+          "start": 64.51,
+          "end": 64.75,
+          "word": " also"
+        },
+        {
+          "start": 64.75,
+          "end": 65.11,
+          "word": " reveal"
+        },
+        {
+          "start": 65.11,
+          "end": 65.33,
+          "word": " the"
+        },
+        {
+          "start": 65.33,
+          "end": 65.73,
+          "word": " hurdles"
+        },
+        {
+          "start": 65.73,
+          "end": 65.99,
+          "word": " that"
+        },
+        {
+          "start": 65.99,
+          "end": 66.31,
+          "word": " still"
+        },
+        {
+          "start": 66.31,
+          "end": 66.65,
+          "word": " stand"
+        },
+        {
+          "start": 66.65,
+          "end": 66.83,
+          "word": " in"
+        },
+        {
+          "start": 66.83,
+          "end": 66.93,
+          "word": " the"
+        },
+        {
+          "start": 66.93,
+          "end": 67.19,
+          "word": " way."
+        }
+      ]
+    },
+    {
+      "start": 67.59,
+      "end": 74.77,
+      "text": " Taken together, these diverse voices converge to shape a global vision of OpenGLAM. And they",
+      "words": [
+        {
+          "start": 67.59,
+          "end": 68.25,
+          "word": " Taken"
+        },
+        {
+          "start": 68.25,
+          "end": 68.61,
+          "word": " together,"
+        },
+        {
+          "start": 68.95,
+          "end": 69.09,
+          "word": " these"
+        },
+        {
+          "start": 69.09,
+          "end": 69.65,
+          "word": " diverse"
+        },
+        {
+          "start": 69.65,
+          "end": 70.21,
+          "word": " voices"
+        },
+        {
+          "start": 70.21,
+          "end": 71.07,
+          "word": " converge"
+        },
+        {
+          "start": 71.07,
+          "end": 71.79,
+          "word": " to"
+        },
+        {
+          "start": 71.79,
+          "end": 72.07,
+          "word": " shape"
+        },
+        {
+          "start": 72.07,
+          "end": 72.21,
+          "word": " a"
+        },
+        {
+          "start": 72.21,
+          "end": 72.61,
+          "word": " global"
+        },
+        {
+          "start": 72.61,
+          "end": 73.03,
+          "word": " vision"
+        },
+        {
+          "start": 73.03,
+          "end": 73.41,
+          "word": " of"
+        },
+        {
+          "start": 73.41,
+          "end": 74.03,
+          "word": " OpenGLAM."
+        },
+        {
+          "start": 74.27,
+          "end": 74.65,
+          "word": " And"
+        },
+        {
+          "start": 74.65,
+          "end": 74.77,
+          "word": " they"
+        }
+      ]
+    },
+    {
+      "start": 74.77,
+      "end": 80.49,
+      "text": " convey the transformative power of open access to cultural heritage for institutions and the public",
+      "words": [
+        {
+          "start": 74.77,
+          "end": 75.17,
+          "word": " convey"
+        },
+        {
+          "start": 75.17,
+          "end": 75.41,
+          "word": " the"
+        },
+        {
+          "start": 75.41,
+          "end": 76.03,
+          "word": " transformative"
+        },
+        {
+          "start": 76.03,
+          "end": 76.53,
+          "word": " power"
+        },
+        {
+          "start": 76.53,
+          "end": 76.93,
+          "word": " of"
+        },
+        {
+          "start": 76.93,
+          "end": 77.23,
+          "word": " open"
+        },
+        {
+          "start": 77.23,
+          "end": 77.57,
+          "word": " access"
+        },
+        {
+          "start": 77.57,
+          "end": 77.81,
+          "word": " to"
+        },
+        {
+          "start": 77.81,
+          "end": 78.15,
+          "word": " cultural"
+        },
+        {
+          "start": 78.15,
+          "end": 78.53,
+          "word": " heritage"
+        },
+        {
+          "start": 78.53,
+          "end": 78.87,
+          "word": " for"
+        },
+        {
+          "start": 78.87,
+          "end": 79.51,
+          "word": " institutions"
+        },
+        {
+          "start": 79.51,
+          "end": 79.99,
+          "word": " and"
+        },
+        {
+          "start": 79.99,
+          "end": 80.17,
+          "word": " the"
+        },
+        {
+          "start": 80.17,
+          "end": 80.49,
+          "word": " public"
+        }
+      ]
+    },
+    {
+      "start": 80.49,
+      "end": 86.69,
+      "text": " alike. If I had to sum up what I've learned listening to these distinct voices is that making GLAM collections",
+      "words": [
+        {
+          "start": 80.49,
+          "end": 80.79,
+          "word": " alike."
+        },
+        {
+          "start": 81.31,
+          "end": 81.87,
+          "word": " If"
+        },
+        {
+          "start": 81.87,
+          "end": 81.97,
+          "word": " I"
+        },
+        {
+          "start": 81.97,
+          "end": 82.13,
+          "word": " had"
+        },
+        {
+          "start": 82.13,
+          "end": 82.27,
+          "word": " to"
+        },
+        {
+          "start": 82.27,
+          "end": 82.45,
+          "word": " sum"
+        },
+        {
+          "start": 82.45,
+          "end": 82.63,
+          "word": " up"
+        },
+        {
+          "start": 82.63,
+          "end": 82.77,
+          "word": " what"
+        },
+        {
+          "start": 82.77,
+          "end": 82.95,
+          "word": " I've"
+        },
+        {
+          "start": 82.95,
+          "end": 83.13,
+          "word": " learned"
+        },
+        {
+          "start": 83.13,
+          "end": 83.45,
+          "word": " listening"
+        },
+        {
+          "start": 83.45,
+          "end": 83.65,
+          "word": " to"
+        },
+        {
+          "start": 83.65,
+          "end": 83.85,
+          "word": " these"
+        },
+        {
+          "start": 83.85,
+          "end": 84.27,
+          "word": " distinct"
+        },
+        {
+          "start": 84.27,
+          "end": 84.73,
+          "word": " voices"
+        },
+        {
+          "start": 84.73,
+          "end": 85.45,
+          "word": " is"
+        },
+        {
+          "start": 85.45,
+          "end": 85.61,
+          "word": " that"
+        },
+        {
+          "start": 85.61,
+          "end": 85.95,
+          "word": " making"
+        },
+        {
+          "start": 85.95,
+          "end": 86.27,
+          "word": " GLAM"
+        },
+        {
+          "start": 86.27,
+          "end": 86.69,
+          "word": " collections"
+        }
+      ]
+    },
+    {
+      "start": 86.69,
+      "end": 93.63,
+      "text": " as openly accessible, shareable and reusable as possible is the greatest manifestation of their",
+      "words": [
+        {
+          "start": 86.69,
+          "end": 87.07,
+          "word": " as"
+        },
+        {
+          "start": 87.07,
+          "end": 87.55,
+          "word": " openly"
+        },
+        {
+          "start": 87.55,
+          "end": 88.31,
+          "word": " accessible,"
+        },
+        {
+          "start": 88.77,
+          "end": 89.39,
+          "word": " shareable"
+        },
+        {
+          "start": 89.39,
+          "end": 89.71,
+          "word": " and"
+        },
+        {
+          "start": 89.71,
+          "end": 90.23,
+          "word": " reusable"
+        },
+        {
+          "start": 90.23,
+          "end": 90.63,
+          "word": " as"
+        },
+        {
+          "start": 90.63,
+          "end": 91.11,
+          "word": " possible"
+        },
+        {
+          "start": 91.11,
+          "end": 91.79,
+          "word": " is"
+        },
+        {
+          "start": 91.79,
+          "end": 91.95,
+          "word": " the"
+        },
+        {
+          "start": 91.95,
+          "end": 92.35,
+          "word": " greatest"
+        },
+        {
+          "start": 92.35,
+          "end": 93.09,
+          "word": " manifestation"
+        },
+        {
+          "start": 93.09,
+          "end": 93.49,
+          "word": " of"
+        },
+        {
+          "start": 93.49,
+          "end": 93.63,
+          "word": " their"
+        }
+      ]
+    },
+    {
+      "start": 93.63,
+      "end": 99.67,
+      "text": " public value. And that going open is the best way to celebrate GLAM's mission in the digital era.",
+      "words": [
+        {
+          "start": 93.63,
+          "end": 93.95,
+          "word": " public"
+        },
+        {
+          "start": 93.95,
+          "end": 94.49,
+          "word": " value."
+        },
+        {
+          "start": 94.77,
+          "end": 95.11,
+          "word": " And"
+        },
+        {
+          "start": 95.11,
+          "end": 95.27,
+          "word": " that"
+        },
+        {
+          "start": 95.27,
+          "end": 95.59,
+          "word": " going"
+        },
+        {
+          "start": 95.59,
+          "end": 96.01,
+          "word": " open"
+        },
+        {
+          "start": 96.01,
+          "end": 96.41,
+          "word": " is"
+        },
+        {
+          "start": 96.41,
+          "end": 96.57,
+          "word": " the"
+        },
+        {
+          "start": 96.57,
+          "end": 96.93,
+          "word": " best"
+        },
+        {
+          "start": 96.93,
+          "end": 97.15,
+          "word": " way"
+        },
+        {
+          "start": 97.15,
+          "end": 97.35,
+          "word": " to"
+        },
+        {
+          "start": 97.35,
+          "end": 97.75,
+          "word": " celebrate"
+        },
+        {
+          "start": 97.75,
+          "end": 98.23,
+          "word": " GLAM's"
+        },
+        {
+          "start": 98.23,
+          "end": 98.51,
+          "word": " mission"
+        },
+        {
+          "start": 98.51,
+          "end": 98.79,
+          "word": " in"
+        },
+        {
+          "start": 98.79,
+          "end": 98.91,
+          "word": " the"
+        },
+        {
+          "start": 98.91,
+          "end": 99.21,
+          "word": " digital"
+        },
+        {
+          "start": 99.21,
+          "end": 99.67,
+          "word": " era."
+        }
+      ]
+    },
+    {
+      "start": 99.67,
+      "end": 106.77,
+      "text": " The episode will be released twice a week over the coming month. Look for updates on Sissi's website and",
+      "words": [
+        {
+          "start": 99.67,
+          "end": 100.71,
+          "word": " The"
+        },
+        {
+          "start": 100.71,
+          "end": 101.13,
+          "word": " episode"
+        },
+        {
+          "start": 101.13,
+          "end": 101.31,
+          "word": " will"
+        },
+        {
+          "start": 101.31,
+          "end": 101.45,
+          "word": " be"
+        },
+        {
+          "start": 101.45,
+          "end": 101.89,
+          "word": " released"
+        },
+        {
+          "start": 101.89,
+          "end": 102.17,
+          "word": " twice"
+        },
+        {
+          "start": 102.17,
+          "end": 102.39,
+          "word": " a"
+        },
+        {
+          "start": 102.39,
+          "end": 102.61,
+          "word": " week"
+        },
+        {
+          "start": 102.61,
+          "end": 102.83,
+          "word": " over"
+        },
+        {
+          "start": 102.83,
+          "end": 102.99,
+          "word": " the"
+        },
+        {
+          "start": 102.99,
+          "end": 103.21,
+          "word": " coming"
+        },
+        {
+          "start": 103.21,
+          "end": 103.65,
+          "word": " month."
+        },
+        {
+          "start": 103.91,
+          "end": 104.43,
+          "word": " Look"
+        },
+        {
+          "start": 104.43,
+          "end": 104.61,
+          "word": " for"
+        },
+        {
+          "start": 104.61,
+          "end": 105.13,
+          "word": " updates"
+        },
+        {
+          "start": 105.13,
+          "end": 105.53,
+          "word": " on"
+        },
+        {
+          "start": 105.53,
+          "end": 105.97,
+          "word": " Sissi's"
+        },
+        {
+          "start": 105.97,
+          "end": 106.41,
+          "word": " website"
+        },
+        {
+          "start": 106.41,
+          "end": 106.77,
+          "word": " and"
+        }
+      ]
+    },
+    {
+      "start": 106.77,
+      "end": 115.47,
+      "text": " our social media channels. Our most sincere gratitude goes to all the speakers. Thank you and happy viewing everyone!",
+      "words": [
+        {
+          "start": 106.77,
+          "end": 106.97,
+          "word": " our"
+        },
+        {
+          "start": 106.97,
+          "end": 107.33,
+          "word": " social"
+        },
+        {
+          "start": 107.33,
+          "end": 107.67,
+          "word": " media"
+        },
+        {
+          "start": 107.67,
+          "end": 108.53,
+          "word": " channels."
+        },
+        {
+          "start": 109.31,
+          "end": 110.03,
+          "word": " Our"
+        },
+        {
+          "start": 110.03,
+          "end": 110.31,
+          "word": " most"
+        },
+        {
+          "start": 110.31,
+          "end": 110.79,
+          "word": " sincere"
+        },
+        {
+          "start": 110.79,
+          "end": 111.19,
+          "word": " gratitude"
+        },
+        {
+          "start": 111.19,
+          "end": 111.65,
+          "word": " goes"
+        },
+        {
+          "start": 111.65,
+          "end": 111.87,
+          "word": " to"
+        },
+        {
+          "start": 111.87,
+          "end": 112.15,
+          "word": " all"
+        },
+        {
+          "start": 112.15,
+          "end": 112.33,
+          "word": " the"
+        },
+        {
+          "start": 112.33,
+          "end": 112.81,
+          "word": " speakers."
+        },
+        {
+          "start": 113.33,
+          "end": 113.45,
+          "word": " Thank"
+        },
+        {
+          "start": 113.45,
+          "end": 113.75,
+          "word": " you"
+        },
+        {
+          "start": 113.75,
+          "end": 114.35,
+          "word": " and"
+        },
+        {
+          "start": 114.35,
+          "end": 114.67,
+          "word": " happy"
+        },
+        {
+          "start": 114.67,
+          "end": 115.07,
+          "word": " viewing"
+        },
+        {
+          "start": 115.07,
+          "end": 115.47,
+          "word": " everyone!"
+        }
+      ]
+    }
+  ]
+}

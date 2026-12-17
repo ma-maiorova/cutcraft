@@ -1,4 +1,4 @@
-"""Оркестратор CutCraft final-2: один RunContext на запуск, одна доработка, итоговый статус и отчёт.
+"""Оркестратор CutCraft: один RunContext на запуск, одна доработка, итоговый статус и отчёт.
 
 Цикл: вход → монтажёр → проверка кодом → критик → доработка при замечаниях → проверка кодом → повторный критик.
 В папку запуска по мере работы пишутся:
@@ -23,10 +23,10 @@ from pathlib import Path
 
 from contracts import ContractError, validate_catalog, validate_plan, validate_review, validate_revision, validate_task
 from model_client import ModelError, load_environment
-from planner import build_plan, revise_plan
+from planner import build_plan, revise_plan, continuous_catalog, choose_timed_plan
 from reviewer import review_plan
 from render import render_report
-from run_context import STAGES, JsonlMetrics, Limits, MetricsWriteError, RunContext, error_code, utc_now
+from run_context import STAGES, JsonlMetrics, Limits, MetricsWriteError, RunContext, error_code, read_metrics, utc_now
 from runtime_protocols import RunBudgetExceeded
 from scripts.source_bundle import MANIFEST, verify
 
@@ -159,12 +159,32 @@ def models(demo):
     return {"planner": os.environ.get("TEXT_MODEL_NAME", ""), "reviewer": os.environ.get("VISION_MODEL_NAME", "")}
 
 
+def metrics_snapshot(out, run_id, *, status=None, queue_ms=None, execution_ms=None, finalization_ms=None):
+    """Project the append-only journals into a portable metrics document."""
+    def rows(kind, fields):
+        return [{key: item.get(key) for key in fields.split()} for item in read_metrics(out / "metrics", kind)]
+
+    calls = rows("chat", "call_id stage iteration attempt requested_model actual_model started_at duration_ms "
+                 "outcome error_code prompt_tokens completion_tokens total_tokens reasoning_tokens usage_available")
+    requests = rows("model_metadata", "request_id kind started_at duration_ms outcome http_status error_code")
+    stages = rows("stage", "span_id stage iteration started_at offset_ms duration_ms outcome error_code")
+    known = [c["total_tokens"] for c in calls if c["total_tokens"] is not None]
+    totals = {"queue_ms": queue_ms, "execution_ms": execution_ms, "finalization_ms": finalization_ms,
+              "chat_attempts": len(calls), "retries": sum(c["attempt"] > 1 for c in calls),
+              "revisions": sum(s["stage"] == "revise" for s in stages), "known_total_tokens": sum(known),
+              "usage_complete": len(known) == len(calls), "result_status": status}
+    save(out / "metrics.json", {"schema_version": "1.0", "run_id": run_id, "calls": calls,
+                                "http_requests": requests, "stages": stages, "totals": totals})
+
+
 class RunRecord:
     """run.json: состояние запуска для сервиса и итог для эксперимента.
     run_id, mode, result_status, task и catalog_sha256 читает scripts/rating_kit.py."""
 
     def __init__(self, out, **fields):
         self.path = out / "run.json"
+        self.cutoff = None
+        self.queue_ms = fields.pop("queue_ms")
         try:
             queued = json.loads(self.path.read_text(encoding="utf-8")) if self.path.is_file() else {}
         except ValueError:
@@ -191,6 +211,10 @@ class RunRecord:
         def present(name):
             return name if (out / name).is_file() else None
         final = f"plan_{len(history) - 1}.json" if history and status != "failed" else None
+        cutoff = self.cutoff if self.cutoff is not None else time.monotonic()
+        metrics_snapshot(out, self.data["run_id"], status=status, queue_ms=self.queue_ms,
+                         execution_ms=round((cutoff - started) * 1000, 1),
+                         finalization_ms=round((time.monotonic() - cutoff) * 1000, 1))
         self.update(state="finished", finished_at=utc_now(), duration_seconds=round(time.monotonic() - started, 2),
                     current_stage=None, current_iteration=None, result_status=status, error=error,
                     revisions=revisions, usage=context.summary(),
@@ -221,6 +245,8 @@ class Journal:
             if self.context is not None and stage in STAGES:
                 with self.context.stage_scope(stage, iteration):
                     result = fn()
+                    if self.context.remaining_seconds() <= 0:
+                        raise RunBudgetExceeded("Исчерпан общий срок выполнения")
             else:
                 result = fn()
         except Exception as exc:
@@ -239,11 +265,13 @@ class Journal:
 
 
 def run(task, catalog_path, out, demo=False, *, controlled_defect=False, limits=None, run_id=None,
-        source_id=None, prepared=False, scripted=False):
+        source_id=None, prepared=False, scripted=False, queue_ms=0, continuous=False, demo_scene=None):
     """Один запуск цикла. Возвращает итоговый статус. При ошибке сохраняет историю, failed с кодом и пояснением,
     частичный отчёт и пробрасывает исключение. prepared=True — папку с run.json в очереди создал сервис.
     scripted=True — HTTP-транспорт клиента подменён сценарием (scripts/form_check.py): mode в run.json — scripted,
     такой запуск не выдаётся за живой и не входит в оценку."""
+    if demo_scene and not demo:
+        raise ValueError("Готовая сцена доступна только в демо")
     if controlled_defect and (demo or scripted):
         raise ValueError("Контрольный дефект доступен только для реальных API-вызовов")
     if demo and scripted:
@@ -261,7 +289,8 @@ def run(task, catalog_path, out, demo=False, *, controlled_defect=False, limits=
     mode = "demo" if demo else "scripted" if scripted else "live"
     limits = limits or Limits()
     context = RunContext(run_id, JsonlMetrics(out / "metrics"), limits)
-    record = RunRecord(out, run_id=run_id, mode=mode, task=task, source_id=source_id,
+    metrics_snapshot(out, run_id, queue_ms=queue_ms)
+    record = RunRecord(out, run_id=run_id, queue_ms=queue_ms, mode=mode, task=task, source_id=source_id,
                        catalog_path=relative(catalog_path), models=models(demo), limits=limits.as_dict())
     history, journal, frames, revisions = [], Journal(out, context, record), None, 0
     try:
@@ -275,12 +304,27 @@ def run(task, catalog_path, out, demo=False, *, controlled_defect=False, limits=
                 record.update(source_id=source_id or m["source_id"])
             else:
                 catalog = validate_catalog(json.loads(catalog_path.read_text(encoding="utf-8")))
+            if continuous or catalog.get("schema_version") == "1.1":
+                catalog = continuous_catalog(catalog)
             record.update(catalog_sha256=digest(catalog_path))
             save(out / "input.json", {"task": task, "catalog": catalog, "mode": mode, "catalog_path": relative(catalog_path),
                                       "models": models(demo), "controlled_defect": controlled_defect})
             return catalog, resolve_frames(catalog, catalog_path.parent)
         catalog, frames = journal.step("input", "code", load_input, outputs=["input.json"])
-        draft = journal.step("plan", "planner", lambda: build_plan(task, catalog, demo=demo, runtime=context),
+        def plan_initial():
+            if demo_scene:
+                segment_id, caption = demo_scene
+                segment = next(s for s in catalog["segments"] if s["segment_id"] == segment_id)
+                return {"schema_version": "1.1", "scenes": [{
+                    "scene_id": "scene_1", "segment_id": segment_id, "caption": caption,
+                    "source_start": segment["start"], "source_end": segment["end"],
+                    "source_quote": segment["transcript"], "selection_reason": "Непрерывная мысль без склеек."
+                }]}
+            if continuous and not demo:
+                return choose_timed_plan(task, catalog, runtime=context)
+            return build_plan(task, catalog, demo=demo, runtime=context)
+
+        draft = journal.step("plan", "planner", plan_initial,
                              iteration=0, inputs=["input.json"])
         plan = journal.step("plan_check", "code", lambda: save(out / "plan_0.json", validate_plan(draft, catalog)),
                             iteration=0, outputs=["plan_0.json"])
@@ -320,25 +364,37 @@ def run(task, catalog_path, out, demo=False, *, controlled_defect=False, limits=
                 break
             before = plan
             revisions += 1
-            draft = journal.step("revise", "planner",
-                                 lambda: revise_plan(task, catalog, before, review, demo=demo, runtime=context),
-                                 iteration=1, inputs=["plan_0.json", "review_0.json"],
-                                 message=lambda result: revise_note(before, result))
-            def check_revision():
-                # Сначала полная проверка: принятые сцены, порядок и разрешённые поля. Затем сравнение того,
-                # что увидит проверяющий: правка без видимых ему изменений не содержательная, повторная проверка
-                # дала бы мнимое исправление или те же замечания за лишний запрос.
-                after = validate_revision(before, validate_plan(draft, catalog), review, catalog)
-                reason = same_for_reviewer(before, after)
-                return (None, reason) if reason else (save(out / "plan_1.json", after), "")
-            revised, reason = journal.step("revision_check", "code", check_revision, iteration=1,
-                                           outputs=lambda result: [] if result[0] is None else ["plan_1.json"],
-                                           message=lambda result: result[1])
+            try:
+                draft = journal.step("revise", "planner",
+                                     lambda: revise_plan(task, catalog, before, review, demo=demo, runtime=context),
+                                     iteration=1, inputs=["plan_0.json", "review_0.json"],
+                                     message=lambda result: revise_note(before, result))
+                def check_revision():
+                    # Сначала полная проверка: принятые сцены, порядок и разрешённые поля. Затем сравнение того,
+                    # что увидит проверяющий: правка без видимых ему изменений не содержательная, повторная проверка
+                    # дала бы мнимое исправление или те же замечания за лишний запрос.
+                    after = validate_revision(before, validate_plan(draft, catalog), review, catalog)
+                    reason = same_for_reviewer(before, after)
+                    return (None, reason) if reason else (save(out / "plan_1.json", after), "")
+                revised, reason = journal.step("revision_check", "code", check_revision, iteration=1,
+                                               outputs=lambda result: [] if result[0] is None else ["plan_1.json"],
+                                               message=lambda result: result[1])
+            except (ContractError, ModelError) as exc:
+                if not continuous or (isinstance(exc, ModelError) and exc.code != "invalid_model_output"):
+                    raise
+                reason = "Доработка не прошла проверку. Сохранён исходный план с замечаниями."
+                if journal.failed == ("revise", 1):
+                    journal.log("revision_check", "code", "skipped", iteration=1, message=reason)
+                journal.log("review", "reviewer", "skipped", iteration=1, message=reason)
+                break
             if revised is None:
                 journal.log("review", "reviewer", "skipped", iteration=1,
                             message=reason + ": повторная проверка не нужна, замечания остаются")
                 break
             plan = revised
+        record.cutoff = time.monotonic()
+        if context.remaining_seconds() <= 0:
+            raise RunBudgetExceeded("Исчерпан общий срок выполнения")
         record.update(current_stage="finish", current_iteration=None)
         with context.stage_scope("finish", None):
             save(out / "history.json", history)
@@ -350,6 +406,8 @@ def run(task, catalog_path, out, demo=False, *, controlled_defect=False, limits=
                       report=True)
         return status
     except Exception as exc:
+        if record.cutoff is None:
+            record.cutoff = time.monotonic()
         stage = record.data.get("current_stage")
         code, message = explain(exc, stage)
         try:

@@ -65,40 +65,37 @@ class ServiceTests(unittest.TestCase):
         for _ in range(200):
             status, _, data = self.json("GET", f"{API}/runs/{run_id}", headers=headers)
             self.assertEqual(status, 200)
-            if data["run"]["state"] == "finished":
-                return data["run"]
+            if data["state"] == "finished":
+                return data
             time.sleep(0.05)
         self.fail("Запуск не завершился")
 
-    def test_form_and_health(self):
+    def test_api_only_and_health(self):
         self.start()
-        status, headers, page = self.call("GET", "/")
-        self.assertEqual(status, 200)
-        self.assertIn("script-src 'self'", headers["Content-Security-Policy"])
-        self.assertIn(b'<script src="/app.js"', page)
-        self.assertEqual(self.call("GET", "/app.js")[0], 200)
+        self.assertEqual(self.call("GET", "/")[0], 404)
         status, _, health = self.json("GET", f"{API}/health")
         self.assertEqual((health["mode"], health["ready"], health["auth_required"]), ("demo", True, False))
         self.assertEqual(health["limits"]["max_model_attempts"], 6)
         self.assertEqual((health["queue_limit"], health["workers"], health["daily_live_runs"], health["live_runs_today"]),
-                         (5, 1, 20, 0))
+                         (2, 1, 20, 0))
 
     def test_demo_run_from_form_to_report(self):
         self.start()
         status, _, data = self.json("GET", f"{API}/sources")
         self.assertEqual(status, 200)
-        self.assertEqual({s["source_id"] for s in data["sources"]}, {SOURCE, "wikimania-free-knowledge"})
+        self.assertEqual({s["source_id"] for s in data["sources"]}, {SOURCE, "wikimania-free-knowledge", "ryazan-post"})
         text = json.dumps(data, ensure_ascii=False)
         self.assertNotIn("catalog", text)  # пути и manifest остаются на сервере
         self.assertNotIn(str(Path.home()), text)
         status, headers, created = self.json("POST", f"{API}/runs", {"source_id": SOURCE, "task": TASK})
         self.assertEqual(status, 202)
-        run_id = created["run"]["run_id"]
+        run_id = created["run_id"]
         self.assertEqual(headers["Location"], f"{API}/runs/{run_id}")
-        self.assertIn(created["run"]["state"], ("queued", "running", "finished"))
+        self.assertEqual(created["state"], "queued")
+        self.assertEqual(created["status_url"], headers["Location"])
         run = self.wait(run_id)
-        self.assertEqual((run["result_status"], run["mode"], run["revisions"]), ("demo_accepted", "demo", 1))
-        self.assertEqual(run["report_url"], f"{API}/runs/{run_id}/report")
+        self.assertEqual((run["result_status"], run["mode"], self.service.public(run_id)["revisions"]), ("demo_accepted", "demo", 1))
+        self.assertEqual(run["report_url"], f"{API}/runs/{run_id}/artifacts/report")
         status, headers, page = self.call("GET", run["report_url"])
         self.assertEqual(status, 200)
         self.assertIn("default-src 'none'", headers["Content-Security-Policy"])
@@ -123,7 +120,7 @@ class ServiceTests(unittest.TestCase):
         session = {"Cookie": cookie.split(";")[0]}
         status, _, created = self.json("POST", f"{API}/runs", {"source_id": SOURCE, "task": TASK}, headers=session)
         self.assertEqual(status, 202)
-        run = self.wait(created["run"]["run_id"], headers=session)
+        run = self.wait(created["run_id"], headers=session)
         self.assertEqual(self.call("GET", run["report_url"])[0], 401)
         self.assertEqual(self.call("GET", run["report_url"], headers=session)[0], 200)
         self.assertTrue(self.json("GET", f"{API}/health")[2]["auth_required"])
@@ -131,13 +128,14 @@ class ServiceTests(unittest.TestCase):
     def test_errors_have_one_format(self):
         self.start()
         cases = [
+            (("POST", f"{API}/runs", {"source_id": [], "task": TASK}), 400, "invalid_request"),
             (("POST", f"{API}/runs", {"source_id": "nope", "task": TASK}), 404, "source_not_found"),
             (("POST", f"{API}/runs", {"source_id": SOURCE, "task": "  "}), 400, "invalid_request"),
             (("POST", f"{API}/runs", {"source_id": SOURCE, "task": TASK, "extra": 1}), 400, "invalid_request"),
             (("POST", f"{API}/runs", None), 415, "unsupported_media_type"),
             (("GET", f"{API}/runs/nope"), 404, "run_not_found"),
             (("GET", f"{API}/runs/..%2F..%2Fetc"), 404, "run_not_found"),
-            (("GET", f"{API}/nothing"), 404, "not_found"),
+            (("GET", f"{API}/nothing"), 404, "invalid_request"),
         ]
         for args, code, error in cases:
             status, _, data = self.json(*args)
@@ -148,14 +146,14 @@ class ServiceTests(unittest.TestCase):
         status, _, data = self.json("POST", f"{API}/runs", raw=b"x" * 20000)
         self.assertEqual((status, data["error"]["code"]), (413, "payload_too_large"))
         status, headers, data = self.json("DELETE", f"{API}/runs")
-        self.assertEqual((status, headers["Allow"], data["error"]["code"]), (405, "GET, POST", "method_not_allowed"))
+        self.assertEqual((status, headers["Allow"], data["error"]["code"]), (405, "GET, POST", "invalid_request"))
         status, _, data = self.json("POST", f"{API}/runs", {"source_id": SOURCE, "task": TASK}, content_type="text/plain")
         self.assertEqual(status, 415)
 
     def test_queue_and_daily_limits(self):
         self.start(queue_limit=0)
         status, headers, data = self.json("POST", f"{API}/runs", {"source_id": SOURCE, "task": TASK})
-        self.assertEqual((status, data["error"]["code"], headers["Retry-After"]), (429, "queue_full", "60"))
+        self.assertEqual((status, data["error"]["code"], headers["Retry-After"]), (429, "queue_full", "5"))
         with patch("service.settings", return_value=("k", "m:free", 60)):
             self.start(demo=False, daily_live_runs=0)
         status, _, data = self.json("POST", f"{API}/runs", {"source_id": SOURCE, "task": TASK})
@@ -174,21 +172,21 @@ class ServiceTests(unittest.TestCase):
             return "accepted"
         with patch("service.settings", return_value=("k", "m:free", 60)), \
                 patch("service.orchestrator.run", side_effect=slow_run):
-            self.start(demo=False, daily_live_runs=7)
+            self.start(demo=False, queue_limit=5, daily_live_runs=7)
             created = []
             for n in range(6):
                 status, headers, data = self.json("POST", f"{API}/runs", {"source_id": SOURCE, "task": f"{TASK} {n}"})
                 self.assertEqual(status, 202)
-                created.append(data["run"]["run_id"])
+                created.append(data["run_id"])
                 if n == 0:
                     for _ in range(100):  # первый запуск забирает фоновый поток
-                        if self.json("GET", f"{API}/runs/{created[0]}")[2]["run"]["queue_position"] is None:
+                        if self.service.public(created[0])["queue_position"] is None:
                             break
                         time.sleep(0.02)
-            positions = [self.json("GET", f"{API}/runs/{run_id}")[2]["run"]["queue_position"] for run_id in created]
+            positions = [self.service.public(run_id)["queue_position"] for run_id in created]
             self.assertEqual(positions, [None, 1, 2, 3, 4, 5])
             status, headers, data = self.json("POST", f"{API}/runs", {"source_id": SOURCE, "task": TASK})
-            self.assertEqual((status, data["error"]["code"], headers["Retry-After"]), (429, "queue_full", "60"))
+            self.assertEqual((status, data["error"]["code"], headers["Retry-After"]), (429, "queue_full", "5"))
             health = self.json("GET", f"{API}/health")[2]
             self.assertEqual((health["queue"], health["queue_limit"], health["workers"], health["live_runs_today"]),
                              (5, 5, 1, 6))
@@ -197,7 +195,7 @@ class ServiceTests(unittest.TestCase):
                 self.wait(run_id)
             status, _, data = self.json("POST", f"{API}/runs", {"source_id": SOURCE, "task": TASK})
             self.assertEqual(status, 202)  # седьмой живой запуск за сутки
-            self.wait(data["run"]["run_id"])
+            self.wait(data["run_id"])
             status, _, data = self.json("POST", f"{API}/runs", {"source_id": SOURCE, "task": TASK})
             self.assertEqual((status, data["error"]["code"]), (429, "daily_limit"))
             health = self.json("GET", f"{API}/health")[2]
@@ -229,10 +227,10 @@ class ServiceTests(unittest.TestCase):
     def test_live_run_through_api_records_metrics(self):
         catalog = json.loads((Path(__file__).resolve().parents[1] / f"data/sources/{SOURCE}/catalog.json").read_text())
         segments = {s["segment_id"]: s for s in catalog["segments"]}
-        plan = {"schema_version": "1.0", "scenes": [
+        plan = {"schema_version": "1.1", "scenes": [
             {"scene_id": f"scene_{n}", "segment_id": sid, "source_start": segments[sid]["start"],
              "source_end": segments[sid]["end"], "caption": f"Caption {n}", "source_quote": segments[sid]["transcript"],
-             "selection_reason": "Сценарный выбор"} for n, sid in enumerate(("s4", "s5", "s10"), 1)]}
+             "selection_reason": "Сценарный выбор"} for n, sid in enumerate(("s4", "s5", "s11"), 1)]}
         review = {"schema_version": "1.0", "items": [
             {"scene_id": s["scene_id"], "decision": "accept", "issue": "", "evidence": "", "requested_change": ""}
             for s in plan["scenes"]]}
@@ -242,8 +240,9 @@ class ServiceTests(unittest.TestCase):
             self.start(demo=False)
             status, _, created = self.json("POST", f"{API}/runs", {"source_id": SOURCE, "task": TASK})
             self.assertEqual(status, 202)
-            run = self.wait(created["run"]["run_id"])
+            run = self.wait(created["run_id"])
         self.assertEqual((run["result_status"], run["mode"]), ("accepted", "live"))
+        run = self.service.public(run["run_id"])
         self.assertEqual((run["usage"]["model_attempts"], run["usage"]["total_tokens"]), (2, 30))
         calls = read_metrics(self.runs / run["run_id"] / "metrics", "chat")
         self.assertEqual([c["stage"] for c in calls], ["plan", "review"])

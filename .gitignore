@@ -1,35 +1,12 @@
-### IntelliJ IDEA ###
-out/
-!**/src/main/**/out/
-!**/src/test/**/out/
-.kotlin
-
-### Eclipse ###
-.apt_generated
-.classpath
-.factorypath
-.project
-.settings
-.springBeans
-.sts4-cache
-bin/
-!**/src/main/**/bin/
-!**/src/test/**/bin/
-
-### NetBeans ###
-/nbproject/private/
-/nbbuild/
-/dist/
-/nbdist/
-/.nb-gradle/
-
-### VS Code ###
-.vscode/
-
-### Mac OS ###
+# Среда разработки
 .DS_Store
+.vscode/
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
 
-# CutCraft Python MVP
+# CutCraft
 __pycache__/
 *.py[cod]
 .venv/
@@ -45,4 +22,11 @@ output/
 
 # Исходное видео для сборки shorts (не храним в Git)
 media/
+*.mp4
+*.mov
+*.webm
+*.ogv
 /data/prepared/
+
+# Локальные черновики заданий
+/TZ/

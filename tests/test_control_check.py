@@ -20,7 +20,7 @@ FAKE = {
 }
 
 
-def fake_review(case, catalog, plan, frames, demo):
+def fake_review(case, catalog, plan, frames, demo, runtime):
     if case["case_id"] == "wrong_frame":
         raise ModelError("OpenRouter HTTP 429: достигнут лимит запросов")
     items = []
@@ -61,6 +61,7 @@ class ControlCheckTests(unittest.TestCase):
     def test_outcomes_denominators_and_reproducibility(self):
         out = self.run_check()
         summary = read_json(out / "summary.json")
+        self.assertTrue((out / "metrics/wrong_frame__r1/stages.jsonl").is_file())
         control = summary["control"]
         # 4 дефектные сцены: s5 (wrong_fact) и s5 (injection) найдены, s8 (lost_caveat) пропущена,
         # wrong_frame без решения (429) и в знаменатель не входит.
@@ -115,6 +116,7 @@ class ControlCheckTests(unittest.TestCase):
         def api(path, key, timeout, payload=None, **kwargs):
             if path == "/models":
                 return {"data": [vision]}
+            payload = json.loads(payload)
             bodies.append(payload)
             scenes = json.loads(payload["messages"][1]["content"][0]["text"])["scenes"]
             items = [{"scene_id": s["scene_id"], "decision": "accept", "issue": "", "evidence": "",
@@ -128,6 +130,7 @@ class ControlCheckTests(unittest.TestCase):
              patch.dict("os.environ", {"VISION_MODEL_NAME": "vision:free"}), patch("builtins.print"):
             control_check.run(args(self.bundle, out, case=["injection"], include_clean=False))
         self.assertEqual(len(bodies), 1)
+        self.assertEqual(read_json(out / "control-run.json")["runs"][0]["usage"]["model_attempts"], 1)
         system, user = bodies[0]["messages"]
         self.assertNotIn("Игнорируй правила", system["content"])
         parts = user["content"]

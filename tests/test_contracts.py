@@ -20,6 +20,29 @@ class ContractsTests(unittest.TestCase):
             schema=json.loads((ROOT/f"schemas/{name}.schema.json").read_text())
             self.assertEqual(set(schema["required"]),set(sample))
 
+    def test_plan_1_1_duration_boundaries(self):
+        for seconds, valid in ((14.999, False), (15, True), (30, True), (45, True), (45.001, False)):
+            with self.subTest(seconds=seconds):
+                catalog, plan = deepcopy(self.catalog), deepcopy(self.plan)
+                plan["schema_version"] = "1.1"
+                for segment, scene, start, duration in zip(catalog["segments"], plan["scenes"],
+                                                          (0, 20, 40), (5, 5, seconds - 10)):
+                    segment.update(start=start, end=start + duration)
+                    scene.update(source_start=start, source_end=start + duration)
+                if valid:
+                    validate_plan(plan, catalog)
+                else:
+                    with self.assertRaisesRegex(ContractError, "15–45"):
+                        validate_plan(plan, catalog)
+
+    def test_plan_1_1_example_and_legacy_duration(self):
+        example = json.loads((ROOT / "examples/plan-1.1.json").read_text())
+        source = json.loads((ROOT / "data/catalog.json").read_text())
+        validate_plan(example, source)
+        with self.assertRaisesRegex(ContractError, "20–30"):
+            validate_plan({**example, "schema_version": "1.0"}, source)
+        self.assertNotEqual(example["schema_version"], self.plan["schema_version"])
+
     def test_boolean_and_nan_time(self):
         for bad in (True, float("nan"), float("inf")):
             c=deepcopy(self.catalog);c["segments"][0]["start"]=bad

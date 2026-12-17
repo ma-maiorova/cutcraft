@@ -1,6 +1,6 @@
-"""Проверка формы и веток остановки без моделей: настоящий сервис, сценарные ответы вместо OpenRouter.
+"""Проверка API и веток остановки без моделей: настоящий сервис, сценарные ответы вместо OpenRouter.
 
-Сервис, очередь, RunContext, метрики и отчёт работают как на стенде; подменён только HTTP-транспорт клиента
+Используется очередь интеграционного API. RunContext, метрики и отчёт настоящие, подменён HTTP-транспорт клиента
 (model_client.request_json). Сценарий выбирается словом в задании, например «… сценарий:таймаут».
 Запуски пишутся в output/form_check/ с mode=scripted, модель в run.json и отчёте — form-check/scripted:free.
 Такие запуски не выдаются за живые: rating_kit и experiment.py принимают только mode=live.
@@ -100,7 +100,7 @@ class Script:
         for scene in plan["scenes"]:
             words = scene["source_quote"].split()
             scene["caption"] = " ".join(words[:8]) + ("…" if len(words) > 8 else "")
-            scene["selection_reason"] = "Сценарный ответ проверки формы"
+            scene["selection_reason"] = "Сценарный ответ проверки API"
         return plan
 
     def answer(self, step):
@@ -173,7 +173,7 @@ def main(argv=None):
     svc, patches = scripted(config)
     svc.start()
     server = service.Server(("127.0.0.1", args.port), svc)
-    print(f"Проверка формы: http://127.0.0.1:{args.port}/  (сценарные ответы, не модели)", flush=True)
+    print(f"Проверка API: http://127.0.0.1:{args.port}/api/v1/health  (сценарные ответы, не модели)", flush=True)
     print("Сценарии: " + ", ".join(f"сценарий:{n}" for n in SCENARIOS), flush=True)
     try:
         server.serve_forever()

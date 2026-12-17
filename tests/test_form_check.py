@@ -58,14 +58,15 @@ class FormCheckTests(unittest.TestCase):
         for name, (status, code, stage, attempts, retries) in EXPECTED.items():
             with self.subTest(name):
                 run_id = call("POST", "/runs", {"source_id": "open-culture-voices",
-                                                "task": f"{TASK} сценарий:{name}"})["run"]["run_id"]
+                                                "task": f"{TASK} сценарий:{name}"})["run_id"]
                 for _ in range(200):
-                    run = call("GET", f"/runs/{run_id}")["run"]
+                    run = call("GET", f"/runs/{run_id}")
                     if run["state"] == "finished":
                         break
                     threading.Event().wait(0.02)
                 error = run["error"] or {}
                 self.assertEqual((run["result_status"], error.get("code"), error.get("stage")), (status, code, stage))
+                run = svc.public(run_id)
                 self.assertEqual((run["usage"]["model_attempts"], run["usage"]["retries"]), (attempts, retries))
                 self.assertIsNotNone(run["report_url"])
                 record = json.loads((Path(tmp.name) / run_id / "run.json").read_text(encoding="utf-8"))

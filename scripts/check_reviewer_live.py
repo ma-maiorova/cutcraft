@@ -17,7 +17,7 @@ from model_client import load_environment
 from contracts import validate_catalog, validate_plan
 from reviewer import review_plan
 
-CASES = ROOT / "docs/evidence/reviewer/cases"
+CASES = ROOT / "tests/fixtures/reviewer"
 
 
 def score(review, expected):
@@ -63,7 +63,7 @@ def main():
         results.append(result)
         print(("OK   " if result["passed"] else "FAIL ") + case["name"] + ": " + json.dumps({k: v for k, v in result.items() if k not in ("case", "passed")}, ensure_ascii=False))
     summary = {"model": os.getenv("VISION_MODEL_NAME"), "utc": datetime.now(timezone.utc).isoformat(),
-               "dataset": "docs/evidence/reviewer/cases (synthetic PNG illustrations, assets_are_real=false)",
+               "dataset": "tests/fixtures/reviewer (synthetic PNG illustrations, assets_are_real=false)",
                "plans_origin": "hand-written control plans, not planner agent",
                "model_calls": sum(1 for r in results if "decisions" in r), "results": results}
     save("result.json", summary)

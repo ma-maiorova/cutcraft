@@ -15,6 +15,17 @@ def exact_fields(value, names):
 def number(value):
     return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
 
+PLAN_VERSION = "1.1"
+PLAN_DURATION_LIMITS = {"1.0": (20, 30), PLAN_VERSION: (15, 45)}
+MIN_SHORT_SECONDS, MAX_SHORT_SECONDS = PLAN_DURATION_LIMITS[PLAN_VERSION]
+SHORT_DURATION_LABEL = f"{MIN_SHORT_SECONDS}–{MAX_SHORT_SECONDS}"
+
+
+def duration_fits(seconds, version=PLAN_VERSION):
+    lower, upper = PLAN_DURATION_LIMITS[version]
+    return lower - 1e-9 <= seconds <= upper + 1e-9
+
+
 CATALOG_VERSIONS = ("1.0", "1.1")
 CATALOG_FIELDS = ("schema_version", "source_duration", "assets_are_real", "segments")
 SEGMENT_FIELDS = ("segment_id", "start", "end", "transcript", "frame_paths")
@@ -72,7 +83,8 @@ def validate_catalog(catalog):
         if key in catalog:
             relative_path(catalog[key], key)
     segments = catalog.get("segments")
-    require(isinstance(segments, list) and len(segments) >= 3, "Нужно минимум 3 сегмента")
+    minimum = 1 if extended else 3
+    require(isinstance(segments, list) and len(segments) >= minimum, f"Нужно минимум {minimum} сегм.")
     ids = set()
     for s in segments:
         require(isinstance(s, dict), "Сегмент должен быть объектом")
@@ -95,10 +107,13 @@ def validate_catalog(catalog):
 
 def validate_plan(plan, catalog):
     validate_catalog(catalog)
-    require(isinstance(plan, dict) and plan.get("schema_version") == "1.0", "Неверная версия плана")
+    require(isinstance(plan, dict) and plan.get("schema_version") in tuple(PLAN_DURATION_LIMITS), "Неверная версия плана")
     exact_fields(plan, ("schema_version", "scenes"))
     scenes = plan.get("scenes")
-    require(isinstance(scenes, list) and len(scenes) == 3, "В упрощённом MVP ровно 3 сцены")
+    minimum = 1 if plan["schema_version"] == PLAN_VERSION else 3
+    require(isinstance(scenes, list) and minimum <= len(scenes) <= 3,
+            f"Число сцен должно быть от {minimum} до 3")
+    intervals = []
     lookup = {s["segment_id"]: s for s in catalog["segments"]}
     ids, used, total = set(), set(), 0
     for s in scenes:
@@ -113,6 +128,11 @@ def validate_plan(plan, catalog):
         source = lookup[s["segment_id"]]
         require(number(s.get("source_start")) and number(s.get("source_end")), "Неверные таймкоды сцены")
         require(source["start"] <= s["source_start"] < s["source_end"] <= source["end"], "Границы сцены вне сегмента")
+        if plan["schema_version"] == PLAN_VERSION:
+            start, end = s["source_start"], s["source_end"]
+            require(all(end <= left or start >= right for left, right in intervals),
+                    "Сцены повторяют часть исходного видео")
+            intervals.append((start, end))
         for key in ("caption", "source_quote", "selection_reason"):
             require(isinstance(s.get(key), str) and s[key].strip(), f"Нужно поле {key}")
         transcript = source["transcript"]
@@ -123,7 +143,9 @@ def validate_plan(plan, catalog):
             transcript = words_text(words)
         require(s["source_quote"] in transcript, "Цитата отсутствует в транскрипте выбранной сцены")
         total += s["source_end"] - s["source_start"]
-    require(20 <= total <= 30, "Общая длительность должна быть 20–30 секунд")
+    version = plan["schema_version"]
+    lower, upper = PLAN_DURATION_LIMITS[version]
+    require(duration_fits(total, version), f"Общая длительность должна быть {lower}–{upper} секунд")
     return plan
 
 def validate_review(review, plan):
@@ -157,6 +179,7 @@ def validate_revision(before, after, review, catalog):
     validate_plan(before, catalog)
     validate_review(review, before)
     validate_plan(after, catalog)
+    require(before["schema_version"] == after["schema_version"], "При исправлении изменена версия плана")
     require(not any(i["decision"] == "needs_human_review" for i in review["items"]), "Нужна ручная проверка, а не автоматическая доработка")
     original = {s["scene_id"]: s for s in before["scenes"]}
     updated = {s["scene_id"]: s for s in after["scenes"]}

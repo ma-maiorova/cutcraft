@@ -1,3 +1,4 @@
+import base64
 import json
 import re
 import shutil
@@ -82,9 +83,7 @@ class ReportTests(unittest.TestCase):
 
     def test_old_run_without_journal(self):
         old = Path(self.tmp.name) / "old"
-        shutil.copytree(ROOT / "docs/evidence/real_video/revision", old)
-        original = (old / "report.html").read_text(encoding="utf-8")
-        (old / "report.html").unlink()
+        shutil.copytree(ROOT / "tests/fixtures/report_without_events", old)
         render_report(old)
         page = self.html(old)
         self.assertIn("Подробный журнал (events.json) отсутствует", page)
@@ -93,7 +92,11 @@ class ReportTests(unittest.TestCase):
         # Кадры — из снимка каталога этого прогона, те же, что в исходном отчёте, а не из нынешнего data/.
         frames = re.findall(r'<img src="data:[^;]+;base64,([^"]+)"', page)
         self.assertEqual(len(frames), 4)  # s1 — два кадра, s5, s8
-        self.assertTrue(all(frame in original for frame in frames))
+        snapshot = ROOT / "data/compat/catalog_1a8be59/frames"
+        self.assertCountEqual(
+            [base64.b64decode(frame) for frame in frames],
+            [(snapshot / name).read_bytes() for name in ("s1.jpg", "s1_2.jpg", "s5.jpg", "s8.jpg")],
+        )
         self.assertNotIn("Кадр недоступен", page)
 
     def rerender_as_old_run(self, change_catalog=None):

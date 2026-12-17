@@ -1,4 +1,4 @@
-"""Контрольные случаи критика по набору cases (final-2 §10): первая проверка без доработки.
+"""Контрольные случаи критика по набору cases: первая проверка без доработки.
 
 run   — вызывает review_plan на каждом плане с дефектом (и, по желанию, на корректном плане),
         сохраняет каждое решение или ошибку, затем считает исходы.
@@ -8,7 +8,7 @@ score — пересчитывает исходы только по сохран
 Примеры:
   python3 scripts/control_check.py run output/pilot --experiment-id ctl_pilot --include-clean
   python3 scripts/control_check.py run output/pilot --experiment-id ctl_demo --demo
-  python3 scripts/control_check.py score output/control-20261213-210000
+  python3 scripts/control_check.py score output/control-RUN_ID
 """
 import argparse
 from datetime import datetime, timezone
@@ -22,6 +22,8 @@ if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from contracts import ContractError, require
+from run_context import RunContext, JsonlMetrics
+from main import explain
 from evaluation import (control_rows, digest_file, ident, load_case_material, read_json,
                         source_dir, summarize_controls, validate_case_files, validate_control_results, write_json)
 
@@ -38,7 +40,7 @@ def utc_now():
 
 
 def git_state():
-    """Commit hash и наличие локальных изменений; null, если Git недоступен (final-2 §10)."""
+    """Commit hash и наличие локальных изменений; null, если Git недоступен."""
     try:
         revision = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True,
                                   timeout=10, check=True).stdout.strip()
@@ -50,9 +52,8 @@ def git_state():
 
 
 def safe_error(exc):
-    code = getattr(exc, "code", None)
-    return {"error_type": type(exc).__name__, "code": code if isinstance(code, str) else None,
-            "message": str(exc)[:500]}
+    code, message = explain(exc, "review")
+    return {"error_type": type(exc).__name__, "code": code, "message": message}
 
 
 def clean_fixture(bundle, cases, args):
@@ -86,9 +87,9 @@ def check_clean_expectation(bundle, plan):
                 "controls/expected.json: для clean ожидается accept по всем сценам плана")
 
 
-def review_once(case, catalog, plan, frames, demo):
+def review_once(case, catalog, plan, frames, demo, runtime):
     from reviewer import review_plan
-    return review_plan(case["task"], catalog, plan, frames, demo=demo)
+    return review_plan(case["task"], catalog, plan, frames, demo=demo, runtime=runtime)
 
 
 def run(args):
@@ -139,14 +140,17 @@ def run(args):
         started = time.monotonic()
         entry = {"case_id": case["case_id"], "repeat": repeat, "run_id": run_id, "review_file": None,
                  "error_file": None, "seconds": None}
+        context = RunContext(run_id, JsonlMetrics(out / "metrics" / name))
         try:
-            review = review_once(case, catalog, plan, frames, args.demo)
+            with context.stage_scope("review", 0):
+                review = review_once(case, catalog, plan, frames, args.demo, context)
             entry["review_file"] = f"reviews/{name}.json"
             write_json(out / entry["review_file"], review)
         except (ContractError, RuntimeError, OSError, ValueError) as exc:
             entry["error_file"] = f"reviews/{name}.error.json"
             write_json(out / entry["error_file"], safe_error(exc))
-            print(f"    нет валидного решения: {type(exc).__name__}: {str(exc)[:200]}", file=sys.stderr)
+            print(f'    нет валидного решения: {type(exc).__name__}: {safe_error(exc)["message"][:200]}', file=sys.stderr)
+        entry["usage"] = context.summary()
         entry["seconds"] = round(time.monotonic() - started, 2)
         meta["runs"].append(entry)
         if args.pause and n < len(jobs):

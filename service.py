@@ -1,17 +1,17 @@
-"""Сервис CutCraft: форма, API /api/v1 и очередь запусков в одном процессе.
+"""Сервис CutCraft: API /api/v1 и очередь запусков в одном процессе.
 
 Запуски идут по одному в фоновом потоке через main.run. Состояние берётся из run.json папки запуска,
-отчёт — из report.html той же папки. Страница и API модели не вызывают, их вызывает только очередь.
+отчёт — из report.html той же папки. GET-запросы модели не вызывают, их вызывает только очередь.
 
   python3 service.py --demo                         фиксированные ответы ролей, без ключа
   python3 service.py                                живые модели, ключ и модели из .env
-  python3 service.py --host 0.0.0.0 --port 7860     стенд; нужен CUTCRAFT_ACCESS_CODE
+  Для доступа к интеграционному API извне задайте CUTCRAFT_ACCESS_CODE и адрес через --host.
 
 Переменные окружения:
   CUTCRAFT_ACCESS_CODE       код доступа; обязателен, если сервис слушает не только localhost
   CUTCRAFT_SOURCES           папка с комплектами источников, по умолчанию data/sources
   CUTCRAFT_RUNS              папка запусков, по умолчанию output/service
-  CUTCRAFT_QUEUE_LIMIT       сколько запусков может ждать в очереди, по умолчанию 5
+  CUTCRAFT_QUEUE_LIMIT       сколько запусков может ждать в очереди, по умолчанию 2
   CUTCRAFT_DAILY_LIVE_RUNS   живых запусков в сутки (UTC), по умолчанию 20
   CUTCRAFT_DEMO=1            то же, что --demo
 Маршруты и форматы — docs/API.md.
@@ -41,22 +41,11 @@ from run_context import Limits, utc_now
 from scripts.source_bundle import MANIFEST, verify
 
 ROOT = Path(__file__).resolve().parent
-WEB = ROOT / "web"
 API = "/api/v1"
 SESSION_COOKIE = "cutcraft_session"
 MAX_BODY = 16 * 1024
 LOCAL_HOSTS = ("127.0.0.1", "localhost", "::1")
-STATIC = {"/": ("index.html", "text/html; charset=utf-8"), "/app.js": ("app.js", "text/javascript; charset=utf-8"),
-          "/app.css": ("app.css", "text/css; charset=utf-8")}
-PAGE_CSP = ("default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self'; "
-            "base-uri 'none'; form-action 'self'; frame-ancestors 'self' https://huggingface.co")
 REPORT_CSP = "default-src 'none'; img-src data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"
-# Примеры заданий для открытых источников — первые задания набора cutcraft_v1.
-EXAMPLES = {
-    "open-culture-voices": "Make a short explaining what Open Culture Voices is and why galleries, libraries, "
-                           "archives, and museums should share cultural heritage openly.",
-    "wikimania-free-knowledge": "Which superpower could help fight disinformation, and why is it needed now?",
-}
 
 
 class ApiError(Exception):
@@ -72,7 +61,7 @@ class Config:
     access_code: str = ""
     sources: Path = ROOT / "data/sources"
     runs: Path = ROOT / "output/service"
-    queue_limit: int = 5
+    queue_limit: int = 2
     daily_live_runs: int = 20
     limits: Limits = field(default_factory=Limits)
 
@@ -99,10 +88,9 @@ def load_sources(folder):
         except (ValueError, OSError) as exc:
             problems.append(f"{path.name}: {orchestrator.scrub(exc)}")
             continue
-        public = {"source_id": m["source_id"], "title": m["title"], "source_url": m["source_url"],
-                  "usage_note": m["usage_note"], "notes": m["notes"], "verification": state,
-                  "segments": len(catalog["segments"]), "duration_seconds": catalog["source_duration"],
-                  "example_task": EXAMPLES.get(m["source_id"], "")}
+        public = {"source_id": m["source_id"], "title": m["title"], "notes": m["notes"],
+                  "verification_state": state, "assets_are_real": catalog["assets_are_real"],
+                  "source_duration": catalog["source_duration"]}
         found[m["source_id"]] = {"public": public, "catalog_path": path / m["catalog_file"]}
     return found, problems
 
@@ -114,6 +102,8 @@ class Service:
         self.config = config
         self.mode = "demo" if config.demo else "scripted" if config.scripted else "live"
         self.sources, self.source_problems = load_sources(config.sources)
+        if self.mode == "live":
+            self.sources = {k: v for k, v in self.sources.items() if v["public"]["assets_are_real"]}
         self.runs = Path(config.runs)
         self.runs.mkdir(parents=True, exist_ok=True)
         self.queue, self.waiting, self.lock = queue.Queue(), [], threading.Lock()
@@ -160,10 +150,15 @@ class Service:
     def create(self, payload):
         if not isinstance(payload, dict) or not set(payload) <= {"source_id", "task"}:
             raise ApiError(400, "invalid_request", "Нужен объект с полями source_id и task")
-        source = self.sources.get(payload.get("source_id"))
+        key = payload.get("source_id")
+        if not isinstance(key, str) or not orchestrator.RUN_ID.fullmatch(key):
+            raise ApiError(400, "invalid_request", "Неверный source_id")
+        source = self.sources.get(key)
         if source is None:
             raise ApiError(404, "source_not_found", "Источник не найден")
         task = payload.get("task")
+        if isinstance(task, str):
+            task = task.strip()
         try:
             validate_task(task)
         except ContractError as exc:
@@ -173,7 +168,7 @@ class Service:
         mode = self.mode
         with self.lock:
             if len(self.waiting) >= self.config.queue_limit:
-                raise ApiError(429, "queue_full", "Очередь заполнена, попробуйте через минуту", {"Retry-After": "60"})
+                raise ApiError(429, "queue_full", "Очередь заполнена, попробуйте через 5 секунд", {"Retry-After": "5"})
             if mode == "live" and self.live_runs_today() >= self.config.daily_live_runs:
                 raise ApiError(429, "daily_limit", "Дневной лимит живых запусков исчерпан, он обновится в 00:00 UTC")
             run_id = orchestrator.new_run_id()
@@ -185,29 +180,30 @@ class Service:
             orchestrator.save(run_dir / "run.json", {"schema_version": "1.0", "run_id": run_id, "state": "queued",
                                                       "mode": mode, "task": task, "source_id": payload["source_id"],
                                                       "created_at": created})
+            orchestrator.metrics_snapshot(run_dir, run_id)
             self.waiting.append(run_id)
-        self.queue.put(run_id)
-        return self.public(run_id)
+            self.queue.put((run_id, time.monotonic()))
+        return {"run_id": run_id, "state": "queued", "status_url": f"{API}/runs/{run_id}"}
 
     def work(self):
         while True:
-            run_id = self.queue.get()
+            run_id, queued_at = self.queue.get()
             with self.lock:
                 self.waiting.remove(run_id)
             try:
-                self.execute(run_id)
+                self.execute(run_id, round((time.monotonic() - queued_at) * 1000, 1))
             except Exception:
                 traceback.print_exc()
             finally:
                 self.queue.task_done()
 
-    def execute(self, run_id):
+    def execute(self, run_id, queue_ms):
         run_dir = self.runs / run_id
         request = read_json(run_dir / "request.json")
         try:
             source = self.sources[request["source_id"]]
             status = orchestrator.run(request["task"], source["catalog_path"], run_dir, request["mode"] == "demo",
-                                      run_id=run_id, source_id=request["source_id"], prepared=True,
+                                      run_id=run_id, source_id=request["source_id"], prepared=True, queue_ms=queue_ms,
                                       limits=self.config.limits, scripted=request["mode"] == "scripted")
             print(f"{run_id}: {status}", file=sys.stderr, flush=True)
         except Exception as exc:
@@ -242,7 +238,7 @@ class Service:
                 "result_status": data.get("result_status") if finished else None,
                 "error": {k: error.get(k) for k in ("code", "stage", "message")} if isinstance(error, dict) else None,
                 "revisions": data.get("revisions") if finished else None,
-                "report_url": f"{API}/runs/{run_id}/report" if report else None,
+                "report_url": f"{API}/runs/{run_id}/artifacts/report" if report else None,
                 "usage": data.get("usage") if finished else None}
 
     def recent(self, limit=20):
@@ -306,6 +302,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def send_json(self, status, obj, headers=None):
+        obj = {"schema_version": "1.0", **obj}
+        if "error" in obj and "run_id" not in obj:
+            obj["error"]["retry_after_seconds"] = 5 if obj["error"]["code"] == "queue_full" else None
         self.send(status, json.dumps(obj, ensure_ascii=False).encode("utf-8"), "application/json; charset=utf-8", headers)
 
     def send_empty(self, status=204, headers=None):
@@ -343,6 +342,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             length = int(self.headers.get("Content-Length", "0"))
         except ValueError:
             raise ApiError(400, "invalid_request", "Неверный Content-Length") from None
+        if length < 0:
+            raise ApiError(400, "invalid_request", "Неверный Content-Length")
         if length > MAX_BODY:
             raise ApiError(413, "payload_too_large", "Слишком большой запрос")
         data = self.rfile.read(length)
@@ -361,8 +362,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             handler, allowed, args = self.route(method, path)
             if handler is None:
                 if allowed:
-                    raise ApiError(405, "method_not_allowed", "Метод не поддерживается", {"Allow": ", ".join(allowed)})
-                raise ApiError(404, "not_found", "Нет такого адреса")
+                    raise ApiError(405, "invalid_request", "Метод не поддерживается", {"Allow": ", ".join(allowed)})
+                raise ApiError(404, "invalid_request", "Нет такого адреса")
             handler(*args)
         except ApiError as exc:
             if exc.status == 401:
@@ -378,9 +379,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
     def route(self, method, path):
         parts = [p for p in path.split("/") if p]
         table = {}
-        if path in STATIC:
-            table = {"GET": (self.static, (path,))}
-        elif path == f"{API}/health":
+        if path == f"{API}/health":
             table = {"GET": (self.health, ())}
         elif path == f"{API}/session":
             table = {"POST": (self.login, ()), "DELETE": (self.logout, ())}
@@ -390,15 +389,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
             table = {"GET": (self.list_runs, ()), "POST": (self.create_run, ())}
         elif len(parts) == 4 and path.startswith(f"{API}/runs/"):
             table = {"GET": (self.get_run, (parts[3],))}
-        elif len(parts) == 5 and path.startswith(f"{API}/runs/") and parts[4] == "report":
-            table = {"GET": (self.get_report, (parts[3],))}
+        elif len(parts) == 6 and path.startswith(f"{API}/runs/") and parts[4] == "artifacts":
+            table = {"GET": (self.get_artifact, (parts[3], parts[5]))}
         handler, args = table.get(method, (None, ()))
         return handler, sorted(table), args
-
-    def static(self, path):
-        name, content_type = STATIC[path]
-        headers = {"Content-Security-Policy": PAGE_CSP} if name.endswith(".html") else None
-        self.send(200, (WEB / name).read_bytes(), content_type, headers)
 
     def health(self):
         self.send_json(200, self.service.health())
@@ -429,19 +423,26 @@ class Handler(http.server.BaseHTTPRequestHandler):
     def create_run(self):
         self.require_access()
         run = self.service.create(self.body())
-        self.send_json(202, {"run": run}, {"Location": f"{API}/runs/{run['run_id']}"})
+        self.send_json(202, run, {"Location": run["status_url"]})
 
     def get_run(self, run_id):
         self.require_access()
-        self.send_json(200, {"run": self.service.public(run_id)})
+        run = self.service.public(run_id)
+        keys = ("run_id", "state", "mode", "source_id", "task", "created_at", "started_at",
+                "finished_at", "result_status", "error", "report_url")
+        self.send_json(200, {key: run[key] for key in keys})
 
-    def get_report(self, run_id):
+    def get_artifact(self, run_id, name):
         self.require_access()
         run = self.service.public(run_id)
-        if run["report_url"] is None:
-            raise ApiError(404, "report_not_ready", "Отчёт ещё не готов")
-        self.send(200, (self.service.run_dir(run_id) / "report.html").read_bytes(), "text/html; charset=utf-8",
-                  {"Content-Security-Policy": REPORT_CSP})
+        folder = self.service.run_dir(run_id)
+        if name == "report" and run["report_url"]:
+            self.send(200, (folder / "report.html").read_bytes(), "text/html; charset=utf-8",
+                      {"Content-Security-Policy": REPORT_CSP})
+        elif name == "short" and run["state"] == "finished" and (folder / "short.mp4").is_file():
+            self.send(200, (folder / "short.mp4").read_bytes(), "video/mp4")
+        else:
+            raise ApiError(404, "artifact_not_found", "Файл недоступен")
 
 
 class Server(http.server.ThreadingHTTPServer):
@@ -463,12 +464,12 @@ def config_from_env(demo=False):
     return Config(demo=demo or env.get("CUTCRAFT_DEMO") == "1", access_code=env.get("CUTCRAFT_ACCESS_CODE", "").strip(),
                   sources=Path(env.get("CUTCRAFT_SOURCES") or ROOT / "data/sources"),
                   runs=Path(env.get("CUTCRAFT_RUNS") or ROOT / "output/service"),
-                  queue_limit=int(env.get("CUTCRAFT_QUEUE_LIMIT", "5")),
+                  queue_limit=int(env.get("CUTCRAFT_QUEUE_LIMIT", "2")),
                   daily_live_runs=int(env.get("CUTCRAFT_DAILY_LIVE_RUNS", "20")))
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description="CutCraft: форма и API /api/v1")
+    parser = argparse.ArgumentParser(description="CutCraft: API /api/v1")
     parser.add_argument("--demo", action="store_true", help="Фиксированные ответы ролей, без LLM")
     parser.add_argument("--host", default=os.environ.get("CUTCRAFT_HOST", "127.0.0.1"))
     parser.add_argument("--port", type=int, default=int(os.environ.get("CUTCRAFT_PORT", "8000")))

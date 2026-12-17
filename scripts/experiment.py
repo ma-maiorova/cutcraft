@@ -1,4 +1,4 @@
-"""Основные прогоны final-2: зафиксированный набор, папки запусков, материалы для слепой оценки, сводка.
+"""Основные прогоны: зафиксированный набор, папки запусков, материалы для слепой оценки, сводка.
 
 Папка эксперимента ROOT:
   set/                       копия набора (cases.json, sources/, controls/), сверяется с lock своей версии
@@ -139,7 +139,8 @@ def run_experiment(bundle, root, experiment_id, *, repeats=1, case_ids=None, dem
         require(allow_dirty or not settings["code_dirty"],
                 "В рабочей копии есть незакоммиченные правки: живую серию запускайте из чистого commit")
     cases, folder = prepare_root(bundle, root, set_dir)
-    natural = [c for c in cases["cases"] if c["category"] == "natural" and (not case_ids or c["case_id"] in case_ids)]
+    natural = [c for c in cases["cases"] if c["category"] == "natural" and c["expected_behavior"] == "usable_plan"
+               and (not case_ids or c["case_id"] in case_ids)]
     require(natural, "Нет natural-случаев для прогона")
     require(not case_ids or {c["case_id"] for c in natural} == set(case_ids), "--case: только natural case_id набора")
     meta = experiment_record(root, {
@@ -279,11 +280,33 @@ def median(values):
     return round(statistics.median(values), 2) if values else None
 
 
+def costs(run_dir, stages, usage):
+    """Baseline ends at the initial plan check. Verified includes the same prefix."""
+    calls = read_metrics(run_dir / "metrics", "chat")
+    snapshot = run_dir / "metrics.json"
+    totals = read_json(snapshot)["totals"] if snapshot.is_file() else {}
+    check = next((s for s in stages if s["stage"] == "plan_check" and s["outcome"] == "success"), None)
+    baseline_ms = None
+    if check and check.get("offset_ms") is not None:
+        baseline_ms = round(check["offset_ms"] + check["duration_ms"], 1)
+
+    def cost(attempts, duration):
+        known = [c["total_tokens"] for c in attempts if c.get("total_tokens") is not None]
+        complete = usage.get("metrics_complete", True) and usage.get("model_attempts") == len(calls)
+        return {"duration_ms": duration, "chat_attempts": len(attempts),
+                "retries": sum(c["attempt"] > 1 for c in attempts), "known_total_tokens": sum(known),
+                "usage_complete": complete and len(known) == len(attempts)}
+
+    return {"baseline_cost": cost([c for c in calls if c["stage"] == "plan"], baseline_ms),
+            "verified_cost": cost(calls, totals.get("execution_ms"))}
+
+
 def run_rows(root):
     rows = []
     for item in read_json(root / "runs.json"):
         run_dir = root / item["run_dir"]
         data = read_json(run_dir / "run.json") if (run_dir / "run.json").is_file() else {}
+        stages = read_metrics(run_dir / "metrics", "stage")
         usage = data.get("usage") or {}
         error = data.get("error") or {}
         rows.append({"case_id": item["case_id"], "repeat": item["repeat"], "run_id": data.get("run_id"),
@@ -294,7 +317,8 @@ def run_rows(root):
                      "duration_seconds": data.get("duration_seconds"), "revisions": data.get("revisions"),
                      "model_attempts": usage.get("model_attempts"), "retries": usage.get("retries"),
                      "total_tokens": usage.get("total_tokens"), "attempts_without_usage": usage.get("attempts_without_usage"),
-                     "tokens_complete": usage.get("tokens_complete"), "stages": read_metrics(run_dir / "metrics", "stage")})
+                     "tokens_complete": usage.get("tokens_complete"), "stages": stages,
+                     **costs(run_dir, stages, usage)})
     return rows
 
 
@@ -343,8 +367,8 @@ def runs_summary(rows, planned=()):
 
 
 def quality_summary(root, rows, ratings_path, adjudications_path):
-    """Качество по согласованным оценкам. Пара без verified (упавший запуск) — unavailable, в долю не входит.
-    Агрегаты по вариантам считаются по всем доступным образцам, сравнение — только по полным парам."""
+    """Качество по согласованным оценкам. Пара без verified — unavailable. Доли успеха учитывают все начатые запуски.
+    Средние оценки считаются по доступным образцам, сравнение — только по полным парам."""
     from scripts.rating_kit import Experiment, check_lock, pair_table
     manifest = read_json(root / "manifest.json")
     experiment = Experiment(root, manifest)
@@ -363,11 +387,13 @@ def quality_summary(root, rows, ratings_path, adjudications_path):
         require(row is not None and row["run_id"] == s["run_id"],
                 f"{s['sample_id']}: образец не относится к запуску {s['case_id']}/r{s['repeat']} из runs.json")
         require(digest_file(root / s["plan_file"]) == s["plan_sha256"], f"{s['plan_file']}: план изменён после kit")
+    require(len(runs) == len(rows), "Повтор случая в runs.json")
     variants = {}
     for variant in ("baseline", "verified"):
         items = [final[s["sample_id"]] for s in manifest["samples"] if s["variant"] == variant]
         variants[variant] = {"samples": len(items), "usable": sum(i["usable"] for i in items),
-                             "usable_share": share(sum(i["usable"] for i in items), len(items)),
+                             "usable_share": share(sum(i["usable"] for i in items), len(rows)),
+                             "rated_share": share(sum(i["usable"] for i in items), len(items)),
                              "critical_distortion": sum(i["critical_distortion"] for i in items),
                              "mean": {c: round(statistics.mean(i[c] for i in items), 2) if items else None for c in CRITERIA}}
     samples = {(s["case_id"], s["repeat"], s["variant"]): s for s in manifest["samples"]}
@@ -386,6 +412,7 @@ def quality_summary(root, rows, ratings_path, adjudications_path):
         pair = table.get(key, {"baseline_usable": None, "verified_usable": None, "comparison": "unavailable"})
         baseline, verified = samples.get((*key, "baseline")), samples.get((*key, "verified"))
         pairs.append({"case_id": key[0], "repeat": key[1], "run_id": row["run_id"], "result_status": row["result_status"],
+                      "baseline_cost": row["baseline_cost"], "verified_cost": row["verified_cost"],
                       "baseline_sample": baseline and baseline["sample_id"],
                       "verified_sample": verified and verified["sample_id"],
                       "same_plan": bool(baseline and verified and baseline["plan_sha256"] == verified["plan_sha256"]),
@@ -419,7 +446,7 @@ def summarize(root, ratings=None, adjudications=None):
                "quality": None,
                "rules": "Доли запусков считаются от всех начатых запусков, упавшие входят в знаменатель. Токены суммируются "
                         "только по попыткам с известным usage; при attempts_without_usage > 0 сумма — нижняя граница. "
-                        "Пара без verified (упавший запуск) — unavailable и в долю пригодных не входит. Агрегаты по "
+                        "Доля пригодных считается от всех начатых запусков, включая сбои. Средние оценки по "
                         "вариантам — по всем доступным образцам, сравнение baseline → verified — по полным парам."}
     if ratings or adjudications:
         require(ratings and adjudications, "Нужны и --ratings, и --adjudications")
@@ -471,11 +498,23 @@ def markdown(summary):
         lines.append(f"| {row['case_id']} | {row['repeat']} | `{row['run_id']}` | {row['result_status']} | "
                      f"{row['error_code'] or '—'} | {final_plan} | {row['model_attempts']} | {tokens_cell} | "
                      f"{row['duration_seconds']} |")
+    lines += ["", "## Затраты до проверки и за весь цикл", "",
+              "Полный цикл включает первоначальный план. Время без очереди и записи итогового отчёта. "
+              "Прочерк означает отсутствие замера, ≥ обозначает неполные данные о токенах.", "",
+              "| Случай | Повтор | Вариант | Время, мс | Запросы | Повторы | Токены |",
+              "|---|---|---|---|---|---|---|"]
+    for row in summary["run_rows"]:
+        for variant in ("baseline", "verified"):
+            cost = row[variant + "_cost"]
+            ms = cost["duration_ms"] if cost["duration_ms"] is not None else "—"
+            prefix = "" if cost["usage_complete"] else "≥ "
+            lines.append(f"| {row['case_id']} | {row['repeat']} | {variant} | {ms} | {cost['chat_attempts']} | "
+                         f"{cost['retries']} | {prefix}{cost['known_total_tokens']} |")
     quality = summary["quality"]
     if quality:
         lines += ["", "## Качество по согласованным оценкам", "",
                   f"Оценки: SHA-256 ratings.json `{quality['ratings_sha256']}`, adjudications.json "
-                  f"`{quality['adjudications_sha256']}`.", "", "Агрегаты по всем доступным образцам:", ""]
+                  f"`{quality['adjudications_sha256']}`.", "", "Доли от всех начатых запусков. Средние по оценённым образцам.", ""]
         for variant, v in quality["variants"].items():
             lines.append(f"- {variant}: пригодных {fraction(v['usable_share'])}, критических искажений "
                          f"{v['critical_distortion']}, средние " + ", ".join(f"{c} {v['mean'][c]}" for c in CRITERIA) + ".")
