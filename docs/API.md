@@ -23,7 +23,7 @@ python3 service.py            # живые модели, ключ и модел�
 | Метод и путь | Ответ |
 |---|---|
 | `GET /` , `/app.js`, `/app.css` | форма |
-| `GET /api/v1/health` | `200` `{status, mode, ready, problem, auth_required, queue, limits}` |
+| `GET /api/v1/health` | `200` `{status, mode, ready, problem, auth_required, queue, queue_limit, workers, daily_live_runs, live_runs_today, limits}` |
 | `POST /api/v1/session` | `204` и cookie |
 | `DELETE /api/v1/session` | `204` |
 | `GET /api/v1/sources` | `200` `{"sources": [источник]}` |
@@ -31,6 +31,8 @@ python3 service.py            # живые модели, ключ и модел�
 | `GET /api/v1/runs` | `200` `{"runs": [запуск]}`, последние 20, новые сверху |
 | `GET /api/v1/runs/{run_id}` | `200` `{"run": запуск}` |
 | `GET /api/v1/runs/{run_id}/report` | `200` `report.html` |
+
+`queue` — сколько запусков ждёт, `queue_limit` — сколько может ждать, `workers` — сколько выполняется одновременно (1). `live_runs_today` — живые запуски с начала суток UTC по `request.json`, `daily_live_runs` — их лимит. По этим полям лимиты стенда проверяются без запусков.
 
 `health.ready=false` и текст в `problem` означают, что запуски сейчас невозможны: например, в живом режиме не задан ключ или нет проверенных комплектов. Режим `mode` — `demo`, `live` или `scripted` (проверка формы на сценарных ответах, см. ниже).
 

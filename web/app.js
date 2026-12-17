@@ -187,6 +187,8 @@ async function start() {
     show("demo-note", health.mode === "demo");
     show("scripted-note", health.mode === "scripted");
     show("live-hint", health.mode === "live");
+    setText("quota", `Сегодня ${health.live_runs_today} из ${health.daily_live_runs} живых запусков (сутки по UTC), ` +
+      `одновременно идёт один, в очереди до ${health.queue_limit}.`);
     setText("problem", health.problem ? "Запуски сейчас недоступны: " + health.problem : "");
   } catch (error) {
     setText("problem", "Сервис не отвечает: " + error.message);

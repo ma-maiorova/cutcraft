@@ -80,6 +80,8 @@ class ServiceTests(unittest.TestCase):
         status, _, health = self.json("GET", f"{API}/health")
         self.assertEqual((health["mode"], health["ready"], health["auth_required"]), ("demo", True, False))
         self.assertEqual(health["limits"]["max_model_attempts"], 6)
+        self.assertEqual((health["queue_limit"], health["workers"], health["daily_live_runs"], health["live_runs_today"]),
+                         (5, 1, 20, 0))
 
     def test_demo_run_from_form_to_report(self):
         self.start()
@@ -187,7 +189,9 @@ class ServiceTests(unittest.TestCase):
             self.assertEqual(positions, [None, 1, 2, 3, 4, 5])
             status, headers, data = self.json("POST", f"{API}/runs", {"source_id": SOURCE, "task": TASK})
             self.assertEqual((status, data["error"]["code"], headers["Retry-After"]), (429, "queue_full", "60"))
-            self.assertEqual(self.json("GET", f"{API}/health")[2]["queue"], 5)
+            health = self.json("GET", f"{API}/health")[2]
+            self.assertEqual((health["queue"], health["queue_limit"], health["workers"], health["live_runs_today"]),
+                             (5, 5, 1, 6))
             release.set()
             for run_id in created:
                 self.wait(run_id)
@@ -196,6 +200,8 @@ class ServiceTests(unittest.TestCase):
             self.wait(data["run"]["run_id"])
             status, _, data = self.json("POST", f"{API}/runs", {"source_id": SOURCE, "task": TASK})
             self.assertEqual((status, data["error"]["code"]), (429, "daily_limit"))
+            health = self.json("GET", f"{API}/health")[2]
+            self.assertEqual((health["live_runs_today"], health["daily_live_runs"]), (7, 7))
             # Перезапуск сервиса не обнуляет дневной лимит: он считается по request.json.
             restarted = Service(Config(demo=False, runs=self.runs, daily_live_runs=7))
             self.assertEqual(restarted.live_runs_today(), 7)

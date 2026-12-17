@@ -256,7 +256,9 @@ class Service:
     def health(self):
         return {"status": "ok" if not self.problem else "degraded", "mode": self.mode,
                 "ready": self.problem is None, "problem": self.problem, "auth_required": bool(self.config.access_code),
-                "queue": len(self.waiting), "limits": self.config.limits.as_dict()}
+                "queue": len(self.waiting), "queue_limit": self.config.queue_limit, "workers": 1,
+                "daily_live_runs": self.config.daily_live_runs, "live_runs_today": self.live_runs_today(),
+                "limits": self.config.limits.as_dict()}
 
 
 class Handler(http.server.BaseHTTPRequestHandler):
