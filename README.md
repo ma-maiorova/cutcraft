@@ -89,7 +89,7 @@ docker compose -f compose.yaml -f compose.live.yaml run --rm app python scripts/
 | `metrics/*.jsonl` | каждая попытка запроса к модели, запросы каталога моделей и интервалы этапов |
 | `events.json`, `history.json`, `status.json`, `input.json` | журнал шагов и служебные данные, из которых собраны отчёт и видео |
 
-Статусы: `accepted` — план принят; `needs_human_review` — замечания остались после исправления, доработка не изменила план или сцена передана человеку; `failed` — запуск остановлен с кодом ошибки (`budget_exceeded`, `model_unavailable`, `model_timeout`, `invalid_model_output`, `invalid_input`, `internal_error`). Форматы — в [контрактах](docs/CONTRACTS.md#папка-запуска).
+Статусы: `accepted` — план принят; `needs_human_review` — замечания остались после исправления, доработка не изменила сцены, которые видит проверяющий (план тот же или поменялось только пояснение монтажёра), или сцена передана человеку; `failed` — запуск остановлен с кодом ошибки (`budget_exceeded`, `model_unavailable`, `model_timeout`, `invalid_model_output`, `invalid_input`, `internal_error`). Форматы — в [контрактах](docs/CONTRACTS.md#папка-запуска).
 
 ## Зачем LLM, две роли и OpenRouter
 

@@ -253,10 +253,13 @@ def render_outcome(files, events):
         items = [i for i in (last or {}).get("items", []) if i["decision"] != "accept"]
         rows = "".join(f'<li><b>{esc(i["scene_id"])}</b> ({esc(i["decision"])}): {esc(i["issue"])}</li>' for i in items)
         unchanged = not files["plan_1"] and any(e["stage"] == "revise" and e["state"] == "done" for e in events)
+        # Почему доработка не ушла на повторную проверку, пишет проверка кодом: план тот же или изменено
+        # только пояснение монтажёра, которого проверяющий не видит.
+        note = next((e.get("message") for e in events if e["stage"] == "revision_check" and e["state"] == "done"), "")
         why = ("После доработки замечания остались, а автоматический цикл ограничен одной доработкой. Решение за человеком."
                if files["review_1"] else
-               "Монтажёр вернул план без изменений, замечания первой проверки остались. Автоматический цикл ограничен "
-               "одной доработкой. Решение за человеком." if unchanged else
+               f"{note or 'Монтажёр вернул план без изменений'}; замечания первой проверки остались. Автоматический "
+               "цикл ограничен одной доработкой. Решение за человеком." if unchanged else
                "Проверяющий сразу передал план человеку, автоматическая доработка не запускалась.")
         return f"<p>{why} Оставшиеся замечания:</p><ul>{rows}</ul>"
     if state == "failed":

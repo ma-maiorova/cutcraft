@@ -34,6 +34,10 @@ ROOT = Path(__file__).resolve().parent
 RUN_ID = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}")
 PROMPTS = {"planner_prompt_sha256": ROOT / "prompts/planner.txt", "reviewer_prompt_sha256": ROOT / "prompts/reviewer.txt"}
 UNCHANGED = "Доработка не изменила план"
+REASON_ONLY = "Доработка изменила только пояснение монтажёра selection_reason"
+# Поля сцены, которые проверяющий не получает (reviewer.review_payload): аргументы монтажёра.
+# Кадры, транскрипт и неиспользованные фрагменты, которые он видит, выводятся из остальных полей сцены.
+HIDDEN_FROM_REVIEWER = ("selection_reason",)
 PUBLIC_ERRORS = {
     "budget_exceeded": "Исчерпан бюджет запуска: общий срок или лимит запросов к моделям.",
     "model_unavailable": "Модель или провайдер недоступны.",
@@ -98,6 +102,34 @@ def explain(exc, stage=None):
 
 def safe_message(exc, stage=None):
     return f"{type(exc).__name__}: {explain(exc, stage)[1]}"[:500]
+
+
+def for_reviewer(plan):
+    """Сцены в том виде, в каком их получает проверяющий. Только для сравнения: форму плана проверяют контракты."""
+    scenes = plan.get("scenes") if isinstance(plan, dict) else None
+    if not isinstance(scenes, list):
+        return plan
+    return [{k: v for k, v in s.items() if k not in HIDDEN_FROM_REVIEWER} if isinstance(s, dict) else s
+            for s in scenes]
+
+
+def same_for_reviewer(before, after):
+    """Причина не проверять доработку повторно или None, если проверяющий увидит изменения.
+    Изменение одного selection_reason доработкой не считается: критик получил бы те же сцены."""
+    if for_reviewer(after) != for_reviewer(before):
+        return None
+    if after == before:
+        return UNCHANGED
+    changed = [new["scene_id"] for old, new in zip(before["scenes"], after["scenes"]) if old != new]
+    return f"{REASON_ONLY} ({', '.join(changed)}), а его проверяющий не видит"
+
+
+def revise_note(before, after):
+    if after == before:
+        return "Монтажёр вернул план без изменений"
+    if for_reviewer(after) == for_reviewer(before):
+        return "Монтажёр изменил только пояснение selection_reason, сцены для проверяющего те же"
+    return ""
 
 
 def new_run_id():
@@ -287,17 +319,20 @@ def run(task, catalog_path, out, demo=False, *, controlled_defect=False, limits=
             draft = journal.step("revise", "planner",
                                  lambda: revise_plan(task, catalog, before, review, demo=demo, runtime=context),
                                  iteration=1, inputs=["plan_0.json", "review_0.json"],
-                                 message=lambda result: "Монтажёр вернул план без изменений" if result == before else "")
+                                 message=lambda result: revise_note(before, result))
             def check_revision():
+                # Сначала полная проверка: принятые сцены, порядок и разрешённые поля. Затем сравнение того,
+                # что увидит проверяющий: правка без видимых ему изменений не содержательная, повторная проверка
+                # дала бы мнимое исправление или те же замечания за лишний запрос.
                 after = validate_revision(before, validate_plan(draft, catalog), review, catalog)
-                return None if after == before else save(out / "plan_1.json", after)
-            # Правка без изменений не содержательная: повторная проверка дала бы те же замечания за лишний запрос.
-            revised = journal.step("revision_check", "code", check_revision, iteration=1,
-                                   outputs=lambda result: [] if result is None else ["plan_1.json"],
-                                   message=lambda result: UNCHANGED if result is None else "")
+                reason = same_for_reviewer(before, after)
+                return (None, reason) if reason else (save(out / "plan_1.json", after), "")
+            revised, reason = journal.step("revision_check", "code", check_revision, iteration=1,
+                                           outputs=lambda result: [] if result[0] is None else ["plan_1.json"],
+                                           message=lambda result: result[1])
             if revised is None:
                 journal.log("review", "reviewer", "skipped", iteration=1,
-                            message=UNCHANGED + ": повторная проверка не нужна, замечания остаются")
+                            message=reason + ": повторная проверка не нужна, замечания остаются")
                 break
             plan = revised
         record.update(current_stage="finish", current_iteration=None)

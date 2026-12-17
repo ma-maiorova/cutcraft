@@ -176,6 +176,84 @@ class OrchestrationTests(unittest.TestCase):
         self.assertIn("Монтажёр вернул план без изменений", page)
         self.assertNotIn("сразу передал", page)
 
+    def test_reason_only_revision_is_not_rechecked(self):
+        # Критик просит заменить фрагмент scene_2, монтажёр меняет только selection_reason. Критик это поле не видит:
+        # повторная проверка той же сцены выдала бы мнимое исправление за доработку.
+        reason_only = json.loads(json.dumps(self.plan))
+        reason_only["scenes"][1]["selection_reason"] = "Другое пояснение, сцена та же"
+        status, script = self.go([models(), chat(self.plan), chat(review(self.ids, {"scene_2": "replace_segment"})),
+                                  chat(reason_only)])
+        self.assertEqual(status, "needs_human_review")
+        self.assertEqual(self.read("plan_0.json"), self.plan)
+        self.assertEqual(self.read("review_0.json")["items"][1]["decision"], "replace_segment")
+        self.assertFalse((self.out / "plan_1.json").exists())
+        self.assertFalse((self.out / "review_1.json").exists())
+        self.assertEqual([(c["stage"], c["iteration"]) for c in self.calls()], [("plan", 0), ("review", 0), ("revise", 1)])
+        self.assertEqual(len(script.calls), 4)  # каталог моделей и три обращения к ролям
+        run_file = self.read("run.json")
+        self.assertEqual((run_file["result_status"], run_file["revisions"], run_file["usage"]["model_attempts"]),
+                         ("needs_human_review", 1, 3))
+        self.assertEqual({k: run_file["artifacts"][k] for k in ("revised_plan", "revision_review", "final_plan")},
+                         {"revised_plan": None, "revision_review": None, "final_plan": "plan_0.json"})
+        self.assertEqual(len(self.read("history.json")), 1)
+        events = self.read("events.json")["events"]
+        check = next(e for e in events if e["stage"] == "revision_check")
+        self.assertEqual((check["state"], check["outputs"]), ("done", []))
+        self.assertIn("selection_reason", check["message"])
+        self.assertIn("scene_2", check["message"])
+        skipped = events[-2]
+        self.assertEqual((skipped["stage"], skipped["iteration"], skipped["state"]), ("review", 1, "skipped"))
+        self.assertIn("selection_reason", skipped["message"])
+        self.assertEqual(self.stages()[-3:], [("revise", 1, "success"), ("revision_check", 1, "success"),
+                                              ("finish", None, "success")])
+        page = (self.out / "report.html").read_text(encoding="utf-8")
+        self.assertNotIn("Было → стало", page)
+        self.assertNotIn("Повторная проверка · review_1.json", page)
+        self.assertIn("Итоговая раскадровка · plan_0.json", page)
+        self.assertIn("selection_reason", page)
+
+    def test_hidden_fields_match_reviewer_payload(self):
+        # Сравнение доработки опирается на то, что критик не видит selection_reason. Если reviewer начнёт его
+        # передавать, этот тест упадёт, и HIDDEN_FROM_REVIEWER нужно пересмотреть.
+        from main import HIDDEN_FROM_REVIEWER
+        from reviewer import review_payload
+        for carried in ((), {"scene_1"}):
+            payload = review_payload(TASK, self.catalog, self.plan, carried)
+            sent = payload["scenes"] + payload.get("accepted_scenes", [])
+            self.assertEqual(len(sent), 3)
+            for scene in sent:
+                original = next(s for s in self.plan["scenes"] if s["scene_id"] == scene["scene_id"])
+                self.assertEqual(set(original) & set(scene), set(original) - set(HIDDEN_FROM_REVIEWER))
+
+    def test_real_revisions_are_rechecked_once(self):
+        # Положительные случаи: подпись, допустимые границы, замена фрагмента. Каждая правка видна критику и
+        # проверяется повторно один раз; оставшееся замечание после этого уходит человеку без новых запросов.
+        segments = {s["segment_id"]: s for s in self.catalog["segments"]}
+        caption = json.loads(json.dumps(self.plan))
+        caption["scenes"][1]["caption"] = "Various perspectives on open culture"
+        bounds = json.loads(json.dumps(self.plan))
+        bounds["scenes"][1].update(source_end=40.0, source_quote="With Open Culture Voices")
+        replaced = json.loads(json.dumps(self.plan))
+        replaced["scenes"][1].update(segment_id="s7", source_start=segments["s7"]["start"],
+                                     source_end=segments["s7"]["end"], source_quote=segments["s7"]["transcript"],
+                                     caption="A story that opened their eyes", selection_reason="Новый фрагмент")
+        cases = (("revise_caption", caption), ("adjust_bounds", bounds), ("replace_segment", replaced))
+        for decision, revised in cases:
+            for remark_left in (False, True):
+                with self.subTest(decision=decision, remark_left=remark_left):
+                    self.out = self.out.with_name(f"run-{decision}-{int(remark_left)}")
+                    second = review(["scene_2"], {"scene_2": decision} if remark_left else None)
+                    status, script = self.go([models(), chat(self.plan), chat(review(self.ids, {"scene_2": decision})),
+                                              chat(revised), chat(second)])
+                    self.assertEqual(status, "needs_human_review" if remark_left else "accepted")
+                    self.assertEqual(self.read("plan_1.json"), revised)
+                    self.assertTrue((self.out / "review_1.json").exists())
+                    self.assertEqual([(c["stage"], c["iteration"]) for c in self.calls()],
+                                     [("plan", 0), ("review", 0), ("revise", 1), ("review", 1)])
+                    run_file = self.read("run.json")
+                    self.assertEqual((run_file["revisions"], run_file["artifacts"]["final_plan"]), (1, "plan_1.json"))
+                    self.assertIn("Было → стало", (self.out / "report.html").read_text(encoding="utf-8"))
+
     def test_invalid_json_fails_without_retry(self):
         exc, script = self.go([models(), chat("not json")], error=ModelError)
         self.assertEqual(exc.code, "invalid_model_output")
