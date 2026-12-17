@@ -9,8 +9,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from contracts import validate_catalog, validate_task
-from main import resolve_frames, run
+from main import resolve_frames, run, safe_message
 from model_client import settings
+from run_context import Limits
 sys.path.insert(0, str(ROOT / "scripts"))
 from render_short import RenderError, render as render_short
 
@@ -61,7 +62,7 @@ def preflight(catalog_path, live=False):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     modes = parser.add_mutually_exclusive_group()
-    modes.add_argument("--live", action="store_true", help="Реальный запуск: 2–4 API-запроса")
+    modes.add_argument("--live", action="store_true", help="Реальный запуск: 2–4 запроса к моделям, при сбоях до 2 повторов")
     modes.add_argument("--demo", action="store_true", help="Фиксированные ответы, без API")
     parser.add_argument("--controlled-defect", action="store_true", help="С --live: испортить одну подпись кодом, явно пометив тест")
     parser.add_argument("--catalog", type=Path, default=DEFAULT_CATALOG)
@@ -76,7 +77,7 @@ def main(argv=None):
     if video is None and catalog_path == DEFAULT_CATALOG:
         video = DEFAULT_VIDEO
     if not args.live and not args.demo:
-        print("Укажите режим: --live (реальные модели, 2–4 запроса) или --demo (фиксированные ответы, без API).")
+        print("Укажите режим: --live (реальные модели, 2–4 запроса и до 2 повторов) или --demo (фиксированные ответы, без API).")
         return 0
     # Результат запуска — одна папка: план (report.html) и, после живого запуска, видео (short.mp4).
     current = ROOT / "output" / datetime.now().strftime("%Y%m%d-%H%M%S")
@@ -84,7 +85,9 @@ def main(argv=None):
         validate_task(args.task)
         count, frames = preflight(catalog_path, live=args.live)
         print(f"Вход проверен: {count} фрагментов, {frames} кадров.", flush=True)
-        print("LIVE: до 4 основных запросов, без повторов." if args.live else
+        limits = Limits()
+        print(f"LIVE: 2–4 запроса к моделям, при сбоях до {limits.max_retries_per_run} повторов; не больше "
+              f"{limits.max_model_attempts} попыток и {limits.execution_timeout_seconds} с на запуск." if args.live else
               "ДЕМО: фиксированные ответы, не проверка моделей.", flush=True)
         if args.controlled_defect:
             print("КОНТРОЛЬНЫЙ ДЕФЕКТ: код испортит первую подпись после ответа модели; реальные API-вызовы.", flush=True)
@@ -92,8 +95,8 @@ def main(argv=None):
         else:
             status = run(args.task, catalog_path, current, demo=args.demo)
     except Exception as exc:
-        # Do not echo arbitrary exception text or credentials in a presentation console.
-        print(f"Запуск не завершён ({type(exc).__name__}).", file=sys.stderr)
+        # Только безопасное объяснение из main.explain: без ключа, заголовков и локальных путей.
+        print(f"Запуск не завершён: {safe_message(exc)}", file=sys.stderr)
         report = current / "report.html"
         if report.is_file():
             print("Частичный отчёт: " + report.resolve().as_uri())

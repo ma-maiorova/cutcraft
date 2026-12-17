@@ -163,6 +163,8 @@ def render_steps(events, files, demo=False):
         given, result = summary(stage, iteration, files)
         if state in ("error", "skipped") and event.get("message"):
             result = event["message"]
+        elif state == "done" and stage in ("revise", "revision_check") and event.get("message"):
+            result = event["message"]
         elif state is None:
             result = "нет данных"
         artifacts = [n for n in (event or {}).get("outputs", []) if n.endswith(".json") and files.get(n[:-5]) is not None]
@@ -250,8 +252,12 @@ def render_outcome(files, events):
         last = files["review_1"] or files["review_0"]
         items = [i for i in (last or {}).get("items", []) if i["decision"] != "accept"]
         rows = "".join(f'<li><b>{esc(i["scene_id"])}</b> ({esc(i["decision"])}): {esc(i["issue"])}</li>' for i in items)
+        unchanged = not files["plan_1"] and any(e["stage"] == "revise" and e["state"] == "done" for e in events)
         why = ("После доработки замечания остались, а автоматический цикл ограничен одной доработкой. Решение за человеком."
-               if files["review_1"] else "Проверяющий сразу передал план человеку, автоматическая доработка не запускалась.")
+               if files["review_1"] else
+               "Монтажёр вернул план без изменений, замечания первой проверки остались. Автоматический цикл ограничен "
+               "одной доработкой. Решение за человеком." if unchanged else
+               "Проверяющий сразу передал план человеку, автоматическая доработка не запускалась.")
         return f"<p>{why} Оставшиеся замечания:</p><ul>{rows}</ul>"
     if state == "failed":
         # Восстановленное событие finish (без seq) лишь фиксирует ошибку, места сбоя оно не знает.
@@ -263,9 +269,75 @@ def render_outcome(files, events):
     return "<p>Нет данных: status.json отсутствует.</p>"
 
 
+STAGE_NAMES = {"input": "Вход", "plan": "Монтажёр", "plan_check": "Проверка плана", "review": "Проверяющий",
+               "revise": "Доработка", "revision_check": "Проверка доработки", "finish": "Итог"}
+
+
+def jsonl(path):
+    """Строки metrics/*.jsonl; повреждённую строку пропускаем, остальное показываем."""
+    try:
+        lines = path.read_text(encoding="utf-8").splitlines() if path.is_file() else []
+    except OSError:
+        return []
+    rows = []
+    for line in lines:
+        try:
+            value = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(value, dict):
+            rows.append(value)
+    return rows
+
+
+def ms(value):
+    return f"{value / 1000:.1f} с" if isinstance(value, (int, float)) else "—"
+
+
+def render_metrics(run_dir, run):
+    """Попытки, токены и интервалы этапов из metrics/*.jsonl. Неизвестный объём токенов не считается нулём."""
+    calls, stages = jsonl(run_dir / "metrics/calls.jsonl"), jsonl(run_dir / "metrics/stages.jsonl")
+    requests = jsonl(run_dir / "metrics/http_requests.jsonl")
+    if not run and not calls and not stages:
+        return ""
+    lines = []
+    if calls:
+        known = [c for c in calls if c.get("usage_available") is True]
+        unknown = len(calls) - len(known)
+        lines.append(f"Запросов к моделям: {len(calls)}, из них повторов: {sum(1 for c in calls if c.get('attempt', 1) > 1)}; "
+                     f"запросов каталога моделей: {len(requests)}.")
+        lines.append(f"Токены: {sum(c['total_tokens'] for c in known)} по {len(known)} ответам с известным объёмом"
+                     + (f"; у {unknown} попыток объём неизвестен, сумма неполная." if unknown else "."))
+    else:
+        lines.append("Запросов к моделям не было.")
+    limits = (run or {}).get("limits")
+    if limits:
+        lines.append(f"Лимиты запуска: {limits['execution_timeout_seconds']} с на весь запуск, до {limits['max_model_attempts']} "
+                     f"запросов к моделям, повторов до {limits['max_retries_per_run']} на запуск и "
+                     f"{limits['max_retries_per_call']} на вызов, до {limits['request_timeout_seconds']} с на запрос.")
+    body = "".join(f"<p>{esc(line)}</p>" for line in lines)
+    if calls:
+        rows = "".join(
+            f'<tr><td>{esc(STAGE_NAMES.get(c.get("stage"), c.get("stage")))}</td><td>{esc(c.get("iteration"))}</td>'
+            f'<td>{esc(c.get("attempt"))}</td><td>{esc(c.get("outcome"))}</td><td>{esc(c.get("error_code") or "—")}</td>'
+            f'<td>{ms(c.get("duration_ms"))}</td><td>{esc(c.get("timeout_seconds"))} с</td>'
+            f'<td>{esc(c["total_tokens"]) if c.get("usage_available") is True else "неизвестно"}</td>'
+            f'<td>{esc(c.get("actual_model") or "—")}</td></tr>' for c in calls)
+        body += ('<div class="scroll"><table><tr><th>Этап</th><th>Раунд</th><th>Попытка</th><th>Исход</th><th>Код</th>'
+                 f'<th>Время</th><th>Таймаут</th><th>Токены</th><th>Модель ответа</th></tr>{rows}</table></div>')
+    if stages:
+        rows = "".join(
+            f'<tr><td>{esc(STAGE_NAMES.get(r.get("stage"), r.get("stage")))}</td><td>{esc(r.get("iteration") if r.get("iteration") is not None else "—")}</td>'
+            f'<td>{ms(r.get("duration_ms"))}</td><td>{esc(r.get("outcome"))}</td><td>{esc(r.get("error_code") or "—")}</td>'
+            f'<td>{esc(r.get("model_attempts", 0))}</td></tr>' for r in stages)
+        body += ('<h3>Этапы</h3><div class="scroll"><table><tr><th>Этап</th><th>Раунд</th><th>Длительность</th><th>Исход</th>'
+                 f'<th>Код</th><th>Запросов</th></tr>{rows}</table></div>')
+    return f'<h2>Метрики запуска</h2>{body}<p class="k">Записи: run.json, metrics/calls.jsonl, metrics/http_requests.jsonl, metrics/stages.jsonl.</p>'
+
+
 def render_report(run_dir, frames=None, path=None):
     run_dir = Path(run_dir)
-    names = ("input", "status", "events", "plan_0", "review_0", "plan_1", "review_1", "plan_generated", "controlled_defect")
+    names = ("input", "status", "events", "plan_0", "review_0", "plan_1", "review_1", "plan_generated", "controlled_defect", "run")
     files = {n: load(run_dir, f"{n}.json") for n in names}
     data = files["input"] or {}
     catalog = data.get("catalog")
@@ -294,9 +366,12 @@ def render_report(run_dir, frames=None, path=None):
             f'<dl><dt>Задание</dt><dd>{esc(data.get("task", "нет данных"))}</dd>'
             f'<dt>Режим</dt><dd>{"демо" if demo else esc(data.get("mode", "нет данных"))}</dd>'
             f'<dt>Статус</dt><dd><b>{esc(status or "нет данных")}</b> — {esc(STATUSES.get(status, "нет данных"))}</dd>'
-            f'<dt>Время</dt><dd>{esc((files["status"] or {}).get("seconds", "нет данных"))} с на весь запуск</dd></dl>'
+            f'<dt>Время</dt><dd>{esc((files["status"] or {}).get("seconds", "нет данных"))} с на весь запуск</dd>'
+            + (f'<dt>Запуск</dt><dd>{esc(files["run"]["run_id"])}</dd>' if (files["run"] or {}).get("run_id") else "")
+            + '</dl>'
             f'<h2>Шаги</h2>{render_steps(events, files, demo)}<h2>Решения проверяющего</h2>{render_reviews(files)}'
-            f'{render_diff(files)}{render_storyboard(files, frames)}<h2>Итог</h2>{render_outcome(files, events)}')
+            f'{render_diff(files)}{render_storyboard(files, frames)}<h2>Итог</h2>{render_outcome(files, events)}'
+            f'{render_metrics(run_dir, files["run"])}')
     (Path(path) if path else run_dir / "report.html").write_text(f'<!doctype html><html lang="ru"><meta charset="utf-8">'
         f'<meta name="viewport" content="width=device-width,initial-scale=1"><title>CutCraft</title><style>{CSS}</style><body>{body}</body></html>',
         encoding="utf-8")

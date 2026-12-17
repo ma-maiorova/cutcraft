@@ -1,25 +1,59 @@
-"""Оркестратор: один раунд исправления, явные статусы, версии, журнал событий и HTML."""
+"""Оркестратор CutCraft final-2: один RunContext на запуск, одна доработка, итоговый статус и отчёт.
+
+Цикл: вход → монтажёр → проверка кодом → критик → доработка при замечаниях → проверка кодом → повторный критик.
+В папку запуска по мере работы пишутся:
+  результаты ролей — plan_0.json, review_0.json, plan_1.json, review_1.json;
+  служебные файлы — run.json (состояние и итог), input.json, events.json, history.json, status.json;
+  метрики — metrics/calls.jsonl, metrics/http_requests.jsonl, metrics/stages.jsonl;
+  report.html — отчёт по сохранённым файлам.
+Форматы — docs/CONTRACTS.md, раздел «Папка запуска».
+"""
 import argparse
 import copy
+import hashlib
 import json
 import os
+import re
+import secrets
+import subprocess
 import sys
 import time
 from datetime import datetime
 from pathlib import Path
-from contracts import validate_catalog, validate_plan, validate_review, validate_revision
-from model_client import load_environment
+
+from contracts import ContractError, validate_catalog, validate_plan, validate_review, validate_revision, validate_task
+from model_client import ModelError, load_environment
 from planner import build_plan, revise_plan
 from reviewer import review_plan
 from render import render_report
+from run_context import STAGES, JsonlMetrics, Limits, MetricsWriteError, RunContext, error_code, utc_now
+from runtime_protocols import RunBudgetExceeded
 from scripts.source_bundle import MANIFEST, verify
 
 ROOT = Path(__file__).resolve().parent
+RUN_ID = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}")
+PROMPTS = {"planner_prompt_sha256": ROOT / "prompts/planner.txt", "reviewer_prompt_sha256": ROOT / "prompts/reviewer.txt"}
+UNCHANGED = "Доработка не изменила план"
+PUBLIC_ERRORS = {
+    "budget_exceeded": "Исчерпан бюджет запуска: общий срок или лимит запросов к моделям.",
+    "model_unavailable": "Модель или провайдер недоступны.",
+    "model_timeout": "Модель не ответила вовремя.",
+    "invalid_model_output": "Ответ модели не прошёл проверку формата.",
+    "invalid_input": "Входные данные не прошли проверку.",
+    "internal_error": "Внутренняя ошибка сервиса.",
+}
 
 
 def save(path, obj):
-    path.write_text(json.dumps(obj, ensure_ascii=False, indent=2), encoding="utf-8")
+    """JSON пишется во временный файл и подменяет старый: сервис и отчёт не прочитают половину файла."""
+    tmp = path.with_name(f".{path.name}.tmp")
+    tmp.write_text(json.dumps(obj, ensure_ascii=False, indent=2), encoding="utf-8")
+    os.replace(tmp, path)
     return obj
+
+
+def digest(path):
+    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
 
 def resolve_frames(catalog, base):
@@ -35,36 +69,54 @@ def resolve_frames(catalog, base):
     return result
 
 
-def safe_message(exc):
-    # Сообщения model_client не содержат ключа и заголовков; длину всё равно ограничиваем.
-    return f"{type(exc).__name__}: {exc}"[:500]
+def relative(path):
+    try:
+        return str(Path(path).resolve().relative_to(ROOT))
+    except ValueError:
+        return str(path)
 
 
-class Journal:
-    """events.json: порядок шагов, исполнитель, состояние, артефакты. Переписывается после каждого события,
-    чтобы сбой не стирал уже полученное. Формат описан в docs/RUN_HISTORY_UI.md."""
+def scrub(text):
+    """Без локальных путей: корень проекта и домашняя папка не попадают в отчёт и API."""
+    text = str(text).replace(str(ROOT) + os.sep, "")
+    home = str(Path.home())
+    if len(home) > 1:
+        text = text.replace(home, "~")
+    return text[:500]
 
-    def __init__(self, out):
-        self.path, self.events, self.failed = out / "events.json", [], False
 
-    def log(self, stage, actor, state, *, iteration=None, inputs=(), outputs=(), message=""):
-        self.events.append({"seq": len(self.events) + 1, "stage": stage, "actor": actor, "iteration": iteration,
-                            "state": state, "inputs": list(inputs), "outputs": list(outputs), "message": message})
-        save(self.path, {"schema_version": "1.0", "events": self.events})
+def explain(exc, stage=None):
+    """Код ошибки и пояснение для status.json, run.json, отчёта и API. Текст своих исключений (клиент, контракты,
+    бюджет) показывается как есть: в нём нет ключа и заголовков. У прочих — общая фраза и тип."""
+    code = error_code(exc, stage)
+    if isinstance(exc, (ModelError, ContractError, RunBudgetExceeded, MetricsWriteError)) or code == "invalid_input":
+        text = scrub(exc) or PUBLIC_ERRORS[code]
+    else:
+        text = f"{PUBLIC_ERRORS[code]} ({type(exc).__name__})"
+    return code, text[:500]
 
-    def step(self, stage, actor, fn, **meta):
+
+def safe_message(exc, stage=None):
+    return f"{type(exc).__name__}: {explain(exc, stage)[1]}"[:500]
+
+
+def new_run_id():
+    return datetime.now().strftime("%Y%m%d-%H%M%S-") + secrets.token_hex(3)
+
+
+def code_state():
+    """Commit и наличие локальных правок. На стенде без .git — CUTCRAFT_CODE_REVISION из сборки."""
+    revision = os.environ.get("CUTCRAFT_CODE_REVISION") or None
+    if (ROOT / ".git").exists():
         try:
-            result = fn()
-        except Exception as exc:
-            self.failed = True
-            self.log(stage, actor, "error", message=safe_message(exc), **meta)
-            raise
-        self.log(stage, actor, "done", **meta)
-        return result
-
-    def skip(self, iteration, reason):
-        for stage, actor in (("revise", "planner"), ("revision_check", "code"), ("review", "reviewer")):
-            self.log(stage, actor, "skipped", iteration=iteration, message=reason)
+            git = lambda *args: subprocess.run(["git", *args], cwd=ROOT, capture_output=True, text=True,
+                                               timeout=10, check=True).stdout.strip()
+            head = git("rev-parse", "HEAD")
+            if head:
+                return head, git("status", "--porcelain") != ""
+        except (OSError, subprocess.SubprocessError):
+            pass
+    return revision, None
 
 
 def models(demo):
@@ -75,30 +127,125 @@ def models(demo):
     return {"planner": os.environ.get("TEXT_MODEL_NAME", ""), "reviewer": os.environ.get("VISION_MODEL_NAME", "")}
 
 
-def run(task, catalog_path, out, demo=False, *, controlled_defect=False):
+class RunRecord:
+    """run.json: состояние запуска для сервиса и итог для эксперимента.
+    run_id, mode, result_status, task и catalog_sha256 читает scripts/rating_kit.py."""
+
+    def __init__(self, out, **fields):
+        self.path = out / "run.json"
+        try:
+            queued = json.loads(self.path.read_text(encoding="utf-8")) if self.path.is_file() else {}
+        except ValueError:
+            queued = {}
+        revision, dirty = code_state()
+        self.data = {"schema_version": "1.0", "run_id": None, "state": "running", "mode": None, "task": None,
+                     "source_id": None, "catalog_path": None, "catalog_sha256": None, "models": None, "limits": None,
+                     **{key: digest(path) for key, path in PROMPTS.items()},
+                     "code_revision": revision, "code_dirty": dirty,
+                     "created_at": queued.get("created_at") or utc_now(), "started_at": utc_now(), "finished_at": None,
+                     "duration_seconds": None, "current_stage": None, "current_iteration": None,
+                     "result_status": None, "error": None, "revisions": 0, "artifacts": None, "usage": None}
+        self.data.update(fields)
+        self.write()
+
+    def update(self, **fields):
+        self.data.update(fields)
+        self.write()
+
+    def write(self):
+        save(self.path, self.data)
+
+    def finish(self, status, *, out, started, context, history, revisions, report, error=None):
+        def present(name):
+            return name if (out / name).is_file() else None
+        final = f"plan_{len(history) - 1}.json" if history and status != "failed" else None
+        self.update(state="finished", finished_at=utc_now(), duration_seconds=round(time.monotonic() - started, 2),
+                    current_stage=None, current_iteration=None, result_status=status, error=error,
+                    revisions=revisions, usage=context.summary(),
+                    artifacts={"initial_plan": present("plan_0.json"), "initial_review": present("review_0.json"),
+                               "revised_plan": present("plan_1.json"), "revision_review": present("review_1.json"),
+                               "final_plan": final, "report": "report.html" if report else None})
+
+
+class Journal:
+    """events.json: порядок шагов, исполнитель, состояние, артефакты. Переписывается после каждого события,
+    чтобы сбой не стирал уже полученное. Формат описан в docs/RUN_HISTORY_UI.md.
+    Этапы runtime_protocols идут внутри stage_scope: их интервалы попадают в metrics/stages.jsonl."""
+
+    def __init__(self, out, context=None, record=None):
+        self.path, self.events, self.failed = out / "events.json", [], None
+        self.context, self.record = context, record
+
+    def log(self, stage, actor, state, *, iteration=None, inputs=(), outputs=(), message=""):
+        self.events.append({"seq": len(self.events) + 1, "stage": stage, "actor": actor, "iteration": iteration,
+                            "state": state, "inputs": list(inputs), "outputs": list(outputs), "message": message})
+        save(self.path, {"schema_version": "1.0", "events": self.events})
+
+    def step(self, stage, actor, fn, *, iteration=None, inputs=(), outputs=(), message=""):
+        """outputs и message могут быть функциями от результата шага."""
+        if self.record is not None:
+            self.record.update(current_stage=stage, current_iteration=iteration)
+        try:
+            if self.context is not None and stage in STAGES:
+                with self.context.stage_scope(stage, iteration):
+                    result = fn()
+            else:
+                result = fn()
+        except Exception as exc:
+            self.failed = (stage, iteration)
+            self.log(stage, actor, "error", iteration=iteration, inputs=inputs,
+                     outputs=[] if callable(outputs) else outputs, message=safe_message(exc, stage))
+            raise
+        self.log(stage, actor, "done", iteration=iteration, inputs=inputs,
+                 outputs=outputs(result) if callable(outputs) else outputs,
+                 message=message(result) if callable(message) else message)
+        return result
+
+    def skip(self, iteration, reason):
+        for stage, actor in (("revise", "planner"), ("revision_check", "code"), ("review", "reviewer")):
+            self.log(stage, actor, "skipped", iteration=iteration, message=reason)
+
+
+def run(task, catalog_path, out, demo=False, *, controlled_defect=False, limits=None, run_id=None,
+        source_id=None, prepared=False):
+    """Один запуск цикла. Возвращает итоговый статус. При ошибке сохраняет историю, failed с кодом и пояснением,
+    частичный отчёт и пробрасывает исключение. prepared=True — папку с run.json в очереди создал сервис."""
     if controlled_defect and demo:
         raise ValueError("Контрольный дефект доступен только для реальных API-вызовов")
-    out.mkdir(parents=True, exist_ok=False)
+    catalog_path, out = Path(catalog_path), Path(out)
+    run_id = run_id or (out.name if RUN_ID.fullmatch(out.name) else new_run_id())
+    if not RUN_ID.fullmatch(run_id):
+        raise ValueError("run_id: латиница, цифры, _ и -, не длиннее 64 символов")
+    if prepared:
+        if not out.is_dir() or any((out / name).exists() for name in ("input.json", "events.json", "status.json")):
+            raise ValueError("Папка запуска должна быть подготовлена сервисом и ещё не использована")
+    else:
+        out.mkdir(parents=True, exist_ok=False)
     started = time.monotonic()
     mode = "demo" if demo else "live"
-    history, journal, frames = [], Journal(out), None
+    limits = limits or Limits()
+    context = RunContext(run_id, JsonlMetrics(out / "metrics"), limits)
+    record = RunRecord(out, run_id=run_id, mode=mode, task=task, source_id=source_id,
+                       catalog_path=relative(catalog_path), models=models(demo), limits=limits.as_dict())
+    history, journal, frames, revisions = [], Journal(out, context, record), None, 0
     try:
         def load_input():
+            validate_task(task)
             manifest = catalog_path.parent / MANIFEST
             if manifest.exists() or manifest.is_symlink():
                 m, catalog, _ = verify(catalog_path.parent)
                 if (manifest.parent / m["catalog_file"]).resolve() != catalog_path.resolve():
                     raise ValueError("В manifest указан другой каталог")
+                record.update(source_id=source_id or m["source_id"])
             else:
                 catalog = validate_catalog(json.loads(catalog_path.read_text(encoding="utf-8")))
-            try:
-                where = str(catalog_path.relative_to(ROOT))
-            except ValueError:
-                where = str(catalog_path)
-            save(out / "input.json", {"task": task, "catalog": catalog, "mode": mode, "catalog_path": where, "models": models(demo), "controlled_defect": controlled_defect})
+            record.update(catalog_sha256=digest(catalog_path))
+            save(out / "input.json", {"task": task, "catalog": catalog, "mode": mode, "catalog_path": relative(catalog_path),
+                                      "models": models(demo), "controlled_defect": controlled_defect})
             return catalog, resolve_frames(catalog, catalog_path.parent)
         catalog, frames = journal.step("input", "code", load_input, outputs=["input.json"])
-        draft = journal.step("plan", "planner", lambda: build_plan(task, catalog, demo=demo), iteration=0, inputs=["input.json"])
+        draft = journal.step("plan", "planner", lambda: build_plan(task, catalog, demo=demo, runtime=context),
+                             iteration=0, inputs=["input.json"])
         plan = journal.step("plan_check", "code", lambda: save(out / "plan_0.json", validate_plan(draft, catalog)),
                             iteration=0, outputs=["plan_0.json"])
         if controlled_defect:
@@ -116,12 +263,12 @@ def run(task, catalog_path, out, demo=False, *, controlled_defect=False):
                                 inputs=["plan_generated.json"], outputs=["controlled_defect.json", "plan_0.json"])
         status = "needs_human_review"
         previous = None  # Прошлый раунд: принятые и не изменённые сцены критик не перепроверяет.
-        for iteration in range(2):  # первоначальная проверка + одна доработка
-            review = journal.step("review", "reviewer",
-                                  lambda: save(out / f"review_{iteration}.json", validate_review(review_plan(task, catalog, plan, frames, demo=demo, previous=previous), plan)),
-                                  iteration=iteration, inputs=[f"plan_{iteration}.json"], outputs=[f"review_{iteration}.json"])
+        for iteration in range(limits.max_revisions + 1):  # первая проверка + одна доработка
+            review = journal.step("review", "reviewer", lambda: save(out / f"review_{iteration}.json", validate_review(
+                review_plan(task, catalog, plan, frames, demo=demo, previous=previous, runtime=context), plan)),
+                iteration=iteration, inputs=[f"plan_{iteration}.json"], outputs=[f"review_{iteration}.json"])
             previous = {"plan": plan, "review": review}
-            history.append({"plan": plan, "review": review})
+            history.append(previous)
             save(out / "history.json", history)
             decisions = {i["decision"] for i in review["items"]}
             if decisions == {"accept"}:
@@ -133,28 +280,59 @@ def run(task, catalog_path, out, demo=False, *, controlled_defect=False):
                 if iteration == 0:
                     journal.skip(1, "Проверяющий передал план человеку")
                 break
-            if iteration == 1:
+            if iteration == limits.max_revisions:
                 break
             before = plan
-            draft = journal.step("revise", "planner", lambda: revise_plan(task, catalog, before, review, demo=demo),
-                                 iteration=1, inputs=["plan_0.json", "review_0.json"])
-            plan = journal.step("revision_check", "code",
-                                lambda: save(out / "plan_1.json", validate_revision(before, validate_plan(draft, catalog), review, catalog)),
-                                iteration=1, outputs=["plan_1.json"])
-        save(out / "history.json", history)
-        save(out / "status.json", {"status": status, "mode": mode, "seconds": round(time.monotonic()-started, 2), "revisions": len(history)-1})
-        journal.log("finish", "code", "done", outputs=["history.json", "status.json", "report.html"], message=status)
-        render_report(out, frames)
+            revisions += 1
+            draft = journal.step("revise", "planner",
+                                 lambda: revise_plan(task, catalog, before, review, demo=demo, runtime=context),
+                                 iteration=1, inputs=["plan_0.json", "review_0.json"],
+                                 message=lambda result: "Монтажёр вернул план без изменений" if result == before else "")
+            def check_revision():
+                after = validate_revision(before, validate_plan(draft, catalog), review, catalog)
+                return None if after == before else save(out / "plan_1.json", after)
+            # Правка без изменений не содержательная: повторная проверка дала бы те же замечания за лишний запрос.
+            revised = journal.step("revision_check", "code", check_revision, iteration=1,
+                                   outputs=lambda result: [] if result is None else ["plan_1.json"],
+                                   message=lambda result: UNCHANGED if result is None else "")
+            if revised is None:
+                journal.log("review", "reviewer", "skipped", iteration=1,
+                            message=UNCHANGED + ": повторная проверка не нужна, замечания остаются")
+                break
+            plan = revised
+        record.update(current_stage="finish", current_iteration=None)
+        with context.stage_scope("finish", None):
+            save(out / "history.json", history)
+            save(out / "status.json", {"status": status, "mode": mode, "seconds": round(time.monotonic() - started, 2),
+                                       "revisions": revisions})
+            journal.log("finish", "code", "done", outputs=["history.json", "status.json", "report.html"], message=status)
+            render_report(out, frames)
+        record.finish(status, out=out, started=started, context=context, history=history, revisions=revisions,
+                      report=True)
         return status
     except Exception as exc:
-        save(out / "history.json", history)
-        save(out / "status.json", {"status": "failed", "mode": mode, "error_type": type(exc).__name__, "message": str(exc), "seconds": round(time.monotonic()-started, 2)})
-        if not journal.failed:
-            journal.log("finish", "code", "error", message=safe_message(exc))
+        stage = record.data.get("current_stage")
+        code, message = explain(exc, stage)
+        try:
+            save(out / "history.json", history)
+            save(out / "status.json", {"status": "failed", "mode": mode, "error_type": type(exc).__name__,
+                                       "error_code": code, "message": message,
+                                       "seconds": round(time.monotonic() - started, 2)})
+            if not journal.failed:
+                journal.log("finish", "code", "error", message=safe_message(exc, stage))
+        except Exception as save_exc:
+            print(f"Состояние ошибки сохранено не полностью: {safe_message(save_exc)}", file=sys.stderr)
+        report = False
         try:
             render_report(out, frames)  # Частичный отчёт: показать то, что успели сохранить.
+            report = True
         except Exception as render_exc:
             print(f"Частичный отчёт не построен: {safe_message(render_exc)}", file=sys.stderr)
+        try:
+            record.finish("failed", out=out, started=started, context=context, history=history, revisions=revisions,
+                          report=report, error={"code": code, "stage": stage, "message": message})
+        except Exception as record_exc:
+            print(f"run.json не обновлён: {safe_message(record_exc)}", file=sys.stderr)
         raise
 
 
@@ -168,7 +346,7 @@ def main():
     try:
         status = run(a.task, a.catalog.resolve(), a.out.resolve(), a.demo)
     except Exception as exc:
-        print(f"Запуск не завершён: {exc}. Статус: {a.out / 'status.json'}", file=sys.stderr)
+        print(f"Запуск не завершён: {safe_message(exc)}. Статус: {a.out / 'status.json'}", file=sys.stderr)
         return 1
     print(f"{status}: {a.out.resolve() / 'report.html'}")
     return 0
