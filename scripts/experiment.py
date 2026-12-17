@@ -228,6 +228,25 @@ def packet_leaks(folder, manifest, root):
     return found
 
 
+def foreign_runs(root, meta):
+    """Запуски из runs.json, которые не принадлежат серии: чужая папка или run_id, другие режим, модели, лимиты,
+    промпты или commit. Пометки mode=live недостаточно: сценарный или ручной запуск тоже мог её получить."""
+    problems = []
+    for item in read_json(root / "runs.json"):
+        name = f"{item['case_id']}__r{item['repeat']}"
+        path = root / item["run_dir"] / "run.json"
+        if item["run_dir"] != f"{RUNS}/{name}" or not path.is_file():
+            problems.append(f"{name}: не запуск этой серии ({item['run_dir']})")
+            continue
+        data = read_json(path)
+        wrong = [k for k in SETTINGS if data.get(k) != meta["settings"][k]]
+        if data.get("run_id") != run_id_for(meta["experiment_id"], item["case_id"], item["repeat"]):
+            wrong.insert(0, "run_id")
+        if wrong:
+            problems.append(f"{name}: не совпадает с experiment.json: {', '.join(wrong)}")
+    return problems
+
+
 def build_kit(root, raters=None):
     """Манифест и пакеты строятся один раз: после выдачи пакетов новые sample_id не генерируются."""
     from scripts.evaluation_set import verify as verify_set
@@ -239,6 +258,8 @@ def build_kit(root, raters=None):
     require(digest_file(PROJECT / meta["lock_file"]) == meta["lock_sha256"], "lock.json набора изменился после прогона")
     verify_set(root / SET, (PROJECT / meta["lock_file"]).parent)
     require(meta["settings"]["mode"] == "live", "Демо-эксперимент не входит в оценку")
+    foreign = foreign_runs(root, meta)
+    require(not foreign, "В runs.json запуски не из этой серии: " + "; ".join(foreign[:5]))
     base = read_json(root / "base.json")
     if raters:
         base["rater_ids"] = list(raters)

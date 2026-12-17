@@ -215,6 +215,25 @@ class ExperimentTests(unittest.TestCase):
         self.assertEqual(digest_file(self.root / "manifest.json"), before)
         self.assertEqual(sorted(s["variant"] for s in manifest["samples"]), ["baseline", "baseline", "verified"])
 
+    def test_kit_accepts_only_runs_of_this_series(self):
+        # Сценарный запуск формы с пометкой live или запуск с другой моделью в оценку не попадает.
+        self.run_live()
+        path = self.root / "runs/open-culture-voices_1__r1/run.json"
+        original = path.read_text(encoding="utf-8")
+        data = json.loads(original)
+        data["models"] = {"planner": "form-check/scripted:free", "reviewer": "form-check/scripted:free"}
+        path.write_text(json.dumps(data), encoding="utf-8")
+        with self.assertRaisesRegex(ContractError, "open-culture-voices_1__r1: не совпадает с experiment.json: models"):
+            experiment.build_kit(self.root)
+        data = json.loads(original)
+        data["run_id"] = "20261217-101932-3bb53d"
+        path.write_text(json.dumps(data), encoding="utf-8")
+        with self.assertRaisesRegex(ContractError, "не совпадает с experiment.json: run_id"):
+            experiment.build_kit(self.root)
+        self.assertFalse((self.root / "manifest.json").exists())
+        path.write_text(original, encoding="utf-8")
+        self.assertEqual(len(experiment.build_kit(self.root)["samples"]), 3)
+
     def test_demo_runs_do_not_enter_rating(self):
         experiment.run_experiment(self.bundle, self.root, "exp_demo", case_ids=CASES[:1], demo=True, log=lambda *_: None)
         self.assertEqual(json.loads((self.root / "runs/open-culture-voices_1__r1/run.json").read_text())["mode"], "demo")
