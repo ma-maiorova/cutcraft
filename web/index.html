@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CutCraft</title>
+<link rel="stylesheet" href="/app.css">
+<script src="/app.js" defer></script>
+</head>
+<body>
+<header>
+  <h1>CutCraft</h1>
+  <span id="mode" class="badge"></span>
+</header>
+<p class="lead">План короткого ролика из подготовленного видео. Монтажёр выбирает три фрагмента и пишет к ним заголовки,
+проверяющий сверяет их с речью и кадрами. При замечаниях монтажёр один раз исправляет план, после чего выдаётся итоговый статус.</p>
+<p id="demo-note" class="notice warn" hidden>Демо: ответы ролей зашиты в код, модели не вызываются. Показан ход цикла, а не работа моделей.</p>
+<p id="problem" class="notice error" hidden></p>
+
+<section id="login" hidden>
+  <h2>Вход</h2>
+  <form id="login-form">
+    <label for="code">Код доступа</label>
+    <input id="code" type="password" autocomplete="current-password" required>
+    <button type="submit">Войти</button>
+  </form>
+  <p id="login-error" class="error" hidden></p>
+</section>
+
+<main id="app" hidden>
+  <form id="run-form">
+    <label for="source">Источник</label>
+    <select id="source" required></select>
+    <div id="source-info" class="source"></div>
+    <label for="task">Задание</label>
+    <textarea id="task" rows="4" maxlength="4000" required></textarea>
+    <div class="actions">
+      <button id="submit" type="submit">Запустить</button>
+      <span class="hint">Живой запуск занимает 1–5 минут: 2–4 запроса к бесплатным моделям.</span>
+    </div>
+    <p id="form-error" class="error" hidden></p>
+  </form>
+
+  <section id="current" class="card" hidden>
+    <h2>Запуск <code id="run-id"></code></h2>
+    <p id="run-state"></p>
+    <p id="run-error" class="error" hidden></p>
+    <p><a id="report-link" target="_blank" rel="noopener" hidden>Открыть отчёт</a></p>
+  </section>
+
+  <section>
+    <h2>Последние запуски</h2>
+    <div class="scroll">
+      <table id="runs">
+        <thead><tr><th>Создан</th><th>Источник</th><th>Задание</th><th>Состояние</th><th>Отчёт</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <p>Отчёт строится по сохранённым файлам запуска: шаги, решения проверяющего, сравнение до и после правки, раскадровка с кадрами и метрики.
+  Проверка оценивает верность источнику и не заменяет фактчекинг.</p>
+</footer>
+</body>
+</html>
