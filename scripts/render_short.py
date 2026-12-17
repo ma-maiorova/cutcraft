@@ -20,6 +20,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from contracts import words_in_bounds
+from render import control_caption_remains
 
 W, H = 1080, 1920
 FONTS = ["/System/Library/Fonts/Supplemental/Arial Bold.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
@@ -118,6 +119,10 @@ def render(run_dir, video=None, transcript=None, out=None, log=print, *, allow_d
     segments = {s["segment_id"]: s for s in data["catalog"]["segments"]}
     plan_file = final_plan(run_dir)
     plan = json.loads(plan_file.read_text(encoding="utf-8"))
+    if data.get("controlled_defect"):
+        defect = json.loads((run_dir / "controlled_defect.json").read_text(encoding="utf-8"))
+        if control_caption_remains(defect, plan):
+            raise RenderError("В плане осталась заведомо ложная подпись из контрольного теста")
     video = Path(video) if video is not None else catalog_asset(data, "video_path")
     if any("words" not in segments[s["segment_id"]] for s in plan["scenes"]):
         transcript = Path(transcript) if transcript is not None else catalog_asset(data, "transcript_path")

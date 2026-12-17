@@ -149,7 +149,7 @@ def _demo_review(plan):
         bad = scene["caption"] == "Метод доказал эффективность"
         items.append({"scene_id": scene["scene_id"],
                       "decision": "revise_caption" if bad else "accept",
-                      "issue": "Утеряна оговорка о симуляции" if bad else "",
+                      "issue": "Цитата не подтверждает эффективность метода" if bad else "",
                       "evidence": scene["source_quote"] if bad else "",
-                      "requested_change": "Сохранить ограничение исходного утверждения" if bad else ""})
+                      "requested_change": "Передать смысл фрагмента в коротком заголовке" if bad else ""})
     return {"schema_version": "1.0", "items": items}

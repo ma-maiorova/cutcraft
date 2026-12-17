@@ -32,15 +32,41 @@ class ReportTests(unittest.TestCase):
     def html(self, out=None):
         return ((out or self.out) / "report.html").read_text(encoding="utf-8")
 
+    def test_source_credit_survives_report_rebuild(self):
+        source = ROOT / "data/sources/open-culture-voices"
+        run("Explain", source / "catalog.json", self.out, True)
+        manifest = json.loads((source / "source-manifest.json").read_text())
+        for text in ("Creative Commons", "CC BY 3.0", "нет подтверждения ручной сверки"):
+            self.assertIn(text, self.html())
+        self.assertIn(manifest["source_url"], self.html())
+        path = self.out / "input.json"
+        data = json.loads(path.read_text())
+        data["source_credit"]["title"] = "<b>source</b>"
+        path.write_text(json.dumps(data))
+        render_report(self.out)
+        self.assertIn("&lt;b&gt;source&lt;/b&gt;", self.html())
+        self.assertIn("CC BY 3.0", self.html())
+
     def test_demo_revision_shows_both_versions(self):
         run("Объясни", CATALOG, self.out, True)
         self.assertEqual(events(self.out), [("input", None, "done"), ("plan", 0, "done"), ("plan_check", 0, "done"), ("review", 0, "done"),
                                             ("revise", 1, "done"), ("revision_check", 1, "done"), ("review", 1, "done"), ("finish", None, "done")])
         page = self.html()
-        for text in ("review_0.json", "review_1.json", "plan_1.json", "Было → стало", "Утеряна оговорка о симуляции",
+        for text in ("review_0.json", "review_1.json", "plan_1.json", "Было → стало", "Цитата не подтверждает эффективность метода",
                      "Метод доказал эффективность", "без изменений", "ДЕМО", "Отправлены на доработку: scene_2."):
             self.assertIn(text, page)
         self.assertNotIn("(LLM", page)  # в демо модели не вызываются, шаги не подписаны как LLM
+
+    def test_demo_captions_are_short_and_quotes_preserved(self):
+        for catalog in [CATALOG, *sorted((ROOT / "data/sources").glob("*/catalog.json")), ROOT / "examples/catalog.json"]:
+            with self.subTest(catalog=catalog):
+                out = self.out / catalog.parent.name
+                self.assertEqual(run("test", catalog, out, True), "demo_accepted")
+                plan = json.loads((out / "plan_1.json").read_text())
+                quotes = {s["segment_id"]: s["transcript"] for s in json.loads(catalog.read_text())["segments"]}
+                for scene in plan["scenes"]:
+                    self.assertEqual(scene["source_quote"], quotes[scene["segment_id"]])
+                    self.assertTrue(4 <= len(scene["caption"].split()) <= 8, scene)
 
     def test_accepted_first_time_skips_revision(self):
         with patch("main.review_plan", side_effect=accept_all):

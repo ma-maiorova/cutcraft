@@ -13,7 +13,8 @@ from main import resolve_frames, run, safe_message
 from model_client import settings
 from run_context import Limits
 sys.path.insert(0, str(ROOT / "scripts"))
-from render_short import RenderError, render as render_short
+from render import control_caption_remains
+from render_short import RenderError, final_plan, render as render_short
 
 TASK = "Объясни за 30 секунд, почему учёные уверены, что был Большой взрыв"
 
@@ -103,8 +104,6 @@ def main(argv=None):
         return 1
     print(f"Запуск: {status}")
     print("План: " + (current / "report.html").resolve().as_uri())
-    if args.live and not args.no_short:
-        make_short(current, video)
     if args.controlled_defect:
         defect = json.loads((current / "controlled_defect.json").read_text())
         review = json.loads((current / "review_0.json").read_text())
@@ -112,6 +111,12 @@ def main(argv=None):
         print("Контрольный дефект: " + ("ОБНАРУЖЕН" if detected else "ПРОПУЩЕН критиком; тест обнаружения не пройден"))
         if not detected:
             return 3
+        plan = json.loads(final_plan(current).read_text(encoding="utf-8"))
+        if control_caption_remains(defect, plan):
+            print("Контрольная подпись осталась в плане. Нужна проверка человеком, видео не собираем.")
+            return 2
+    if args.live and not args.no_short:
+        make_short(current, video)
     return 0 if status in ("accepted", "demo_accepted") else 2
 
 

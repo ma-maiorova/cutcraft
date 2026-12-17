@@ -267,17 +267,20 @@ def run(task, catalog_path, out, demo=False, *, controlled_defect=False, limits=
     try:
         def load_input():
             validate_task(task)
+            attribution = {}
             manifest = catalog_path.parent / MANIFEST
             if manifest.exists() or manifest.is_symlink():
-                m, catalog, _ = verify(catalog_path.parent)
+                m, catalog, verification = verify(catalog_path.parent)
                 if (manifest.parent / m["catalog_file"]).resolve() != catalog_path.resolve():
                     raise ValueError("В manifest указан другой каталог")
                 record.update(source_id=source_id or m["source_id"])
+                attribution = {"source_credit": {"title": m["title"], "source_url": m["source_url"],
+                                                 "usage_note": m["usage_note"], "verification": verification}}
             else:
                 catalog = validate_catalog(json.loads(catalog_path.read_text(encoding="utf-8")))
             record.update(catalog_sha256=digest(catalog_path))
             save(out / "input.json", {"task": task, "catalog": catalog, "mode": mode, "catalog_path": relative(catalog_path),
-                                      "models": models(demo), "controlled_defect": controlled_defect})
+                                      "models": models(demo), "controlled_defect": controlled_defect, **attribution})
             return catalog, resolve_frames(catalog, catalog_path.parent)
         catalog, frames = journal.step("input", "code", load_input, outputs=["input.json"])
         draft = journal.step("plan", "planner", lambda: build_plan(task, catalog, demo=demo, runtime=context),

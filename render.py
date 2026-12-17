@@ -8,6 +8,7 @@ import base64
 import html
 import json
 import mimetypes
+import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
@@ -40,6 +41,16 @@ def load(run_dir, name):
         return json.loads(path.read_text(encoding="utf-8")) if path.is_file() else None
     except (OSError, ValueError):
         return None
+
+
+def control_caption_remains(defect, plan):
+    """Сравниваем текст вставки, без оценки смысла новой подписи."""
+    def words(text):
+        return re.findall(r"\w+", text.casefold())
+
+    return any(scene["scene_id"] == defect["scene_id"] and
+               words(scene["caption"]) == words(defect["after"])
+               for scene in plan["scenes"])
 
 
 def find_frames(data, catalog):
@@ -354,8 +365,17 @@ def render_report(run_dir, frames=None, path=None):
     mode = data.get("mode", (files["status"] or {}).get("mode"))
     demo = mode == "demo"
     notes = []
-    if data.get("controlled_defect"):
-        notes.append("КОНТРОЛЬНЫЙ ДЕФЕКТ: первую подпись намеренно испортил код после ответа монтажёра. Это не естественная ошибка модели. Критик и исправление работают через реальный API; обнаружение не гарантируется.")
+    defect = files["controlled_defect"]
+    if defect:
+        notes.append("КОНТРОЛЬНЫЙ ДЕФЕКТ. Первую подпись намеренно испортил код после ответа монтажёра. Это не естественная ошибка модели.")
+        if any(item["scene_id"] == defect["scene_id"] and item["decision"] == "accept"
+               for item in (files["review_0"] or {}).get("items", [])):
+            notes.append("Проверяющий пропустил контрольный дефект.")
+        plan = files["plan_1"] or files["plan_0"]
+        if plan and control_caption_remains(defect, plan):
+            notes.append("В плане осталась заведомо ложная подпись. Сборка MP4 заблокирована.")
+    elif data.get("controlled_defect"):
+        notes.append("Запрошен режим с контрольным дефектом. Записи о подмене подписи нет.")
     if demo:
         notes.append("ДЕМО: ответы монтажёра и проверяющего зашиты в код, ошибка в заголовке внесена специально. LLM не вызывались, это показ цикла, а не работы моделей.")
     elif mode == "scripted":
@@ -370,6 +390,15 @@ def render_report(run_dir, frames=None, path=None):
     if catalog:
         notes.append("Кадры и транскрипт — из настоящего видео." if catalog["assets_are_real"]
                      else "Материалы условные; это не стоп-кадры из видео.")
+    credit = data.get("source_credit")
+    if credit:
+        notes.append(f'Источник: {credit["title"]}')
+        if credit.get("source_url"):
+            notes.append(credit["source_url"])
+        notes.append(credit["usage_note"])
+        state = {"verified": "все фрагменты сверены", "partial": "сверена часть фрагментов",
+                 "unverified": "нет подтверждения ручной сверки"}.get(credit["verification"], "нет данных")
+        notes.append(f"Сверка речи и границ с записью: {state}.")
     if journal is None:
         notes.append("Подробный журнал (events.json) отсутствует: шаги восстановлены по сохранённым plan/review, "
                      "проверки кодом помечены «нет данных».")
@@ -394,7 +423,7 @@ CSS = """
 @media (prefers-color-scheme:dark){:root{--bg:#16181c;--card:#202329;--text:#e7e9ec;--muted:#a3a9b2;--line:#363a42;
 --warn:#4a3f12;--live:#14324d;--ok:#7ad69a;--ok-bg:#183524;--err:#ff9a9a;--err-bg:#421c1c;--skip:#b0b4bb;--skip-bg:#2c3037;--old:#3d1f22;--new:#1b3624}}
 body{font:16px/1.45 system-ui,sans-serif;max-width:1150px;margin:0 auto;padding:24px 16px;background:var(--bg);color:var(--text)}
-aside{padding:12px 16px;border-radius:10px;background:var(--live)}aside.demo{background:var(--warn)}
+aside{overflow-wrap:anywhere;padding:12px 16px;border-radius:10px;background:var(--live)}aside.demo{background:var(--warn)}
 dl{display:grid;grid-template-columns:max-content 1fr;gap:4px 16px}dt{color:var(--muted)}dd{margin:0}
 .steps{list-style:none;padding:0;display:grid;gap:8px;counter-reset:s}
 .step{background:var(--card);border:1px solid var(--line);border-left:4px solid var(--skip);border-radius:8px;padding:10px 14px}

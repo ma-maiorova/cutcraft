@@ -33,6 +33,19 @@ class RenderShortTests(unittest.TestCase):
                 write(run / name, {})
             self.assertEqual(short.final_plan(run).name, "plan_1.json")
 
+    def test_control_caption_blocks_manual_render_until_changed(self):
+        with tempfile.TemporaryDirectory() as directory:
+            run = Path(directory)
+            write(run / "input.json", {"controlled_defect": True, "catalog": {"segments": []}})
+            write(run / "controlled_defect.json", {"scene_id": "a", "after": "Вчера в Москве"})
+            scene = {"scene_id": "a", "caption": "  вчера  в МОСКВЕ!"}
+            write(run / "plan_0.json", {"scenes": [scene]})
+            with self.assertRaisesRegex(short.RenderError, "ложная подпись"):
+                short.render(run)
+            scene["caption"] = "Наблюдения за далёкими галактиками"
+            self.assertFalse(short.control_caption_remains(
+                {"scene_id": "a", "after": "Вчера в Москве"}, {"scenes": [scene]}))
+
     def test_numeric_order_not_text_order(self):
         with tempfile.TemporaryDirectory() as directory:
             run = Path(directory)

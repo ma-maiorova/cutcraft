@@ -12,6 +12,7 @@ import urllib.request
 from pathlib import Path
 from unittest.mock import patch
 
+from main import save
 from model_client import ModelError
 from run_context import read_metrics
 from service import API, Config, Server, Service
@@ -170,7 +171,7 @@ class ServiceTests(unittest.TestCase):
             release.wait(10)
             record = json.loads((run_dir / "run.json").read_text(encoding="utf-8"))
             record.update(state="finished", result_status="accepted")
-            (run_dir / "run.json").write_text(json.dumps(record), encoding="utf-8")
+            save(run_dir / "run.json", record)
             return "accepted"
         with patch("service.settings", return_value=("k", "m:free", 60)), \
                 patch("service.orchestrator.run", side_effect=slow_run):
