@@ -14,6 +14,9 @@ ROOT = Path(__file__).resolve().parent
 ACTORS = {"code": "Код оркестратора", "planner": "Монтажёр (LLM)", "reviewer": "Проверяющий (LLM с кадрами)"}
 DEMO_ACTORS = {**ACTORS, "planner": "Монтажёр (демо: фиксированный ответ, без LLM)",
                "reviewer": "Проверяющий (демо: фиксированный ответ, без LLM)"}
+SCRIPTED_ACTORS = {**ACTORS, "planner": "Монтажёр (сценарный ответ form_check, без LLM)",
+                   "reviewer": "Проверяющий (сценарный ответ form_check, без LLM)"}
+MODES = {"demo": "демо", "scripted": "сценарные ответы (проверка формы, не модели)", "live": "live"}
 STATES = {"done": "выполнено", "skipped": "пропущено", "error": "ошибка", None: "нет данных"}
 STATUSES = {"accepted": "план принят проверяющим", "demo_accepted": "план принят (демо)",
             "needs_human_review": "нужна проверка человеком", "failed": "запуск завершился ошибкой"}
@@ -149,7 +152,7 @@ def changed_line(files):
     return "изменены: " + ", ".join(changed) if changed else "изменений нет"
 
 
-def render_steps(events, files, demo=False):
+def render_steps(events, files, mode="live"):
     # Действует последнее событие этапа: finish записан как done до построения отчёта,
     # и если отчёт не построился, следом идёт finish/error.
     by_key = {(event["stage"], event.get("iteration")): event for event in events}
@@ -172,7 +175,7 @@ def render_steps(events, files, demo=False):
                         for n in artifacts)
         rows.append(f'<li class="step {esc(state or "none")}"><div class="head"><b>{esc(title)}</b>'
                     f'<span class="badge {esc(state or "none")}">{esc(STATES[state])}</span></div>'
-                    f'<div class="who">{esc((DEMO_ACTORS if demo else ACTORS)[STEP_ACTORS[stage]])}</div>'
+                    f'<div class="who">{esc({"demo": DEMO_ACTORS, "scripted": SCRIPTED_ACTORS}.get(mode, ACTORS)[STEP_ACTORS[stage]])}</div>'
                     f'<p><span class="k">Вход:</span> {esc(given)}</p><p><span class="k">Результат:</span> {esc(result)}</p>{dumps}</li>')
     return f'<ol class="steps">{"".join(rows)}</ol>'
 
@@ -348,13 +351,18 @@ def render_report(run_dir, frames=None, path=None):
     journal = (files["events"] or {}).get("events")
     events = journal if journal is not None else reconstruct(files)
     status = (files["status"] or {}).get("status")
-    demo = data.get("mode", (files["status"] or {}).get("mode")) == "demo"
+    mode = data.get("mode", (files["status"] or {}).get("mode"))
+    demo = mode == "demo"
     notes = []
     if data.get("controlled_defect"):
         notes.append("КОНТРОЛЬНЫЙ ДЕФЕКТ: первую подпись намеренно испортил код после ответа монтажёра. Это не естественная ошибка модели. Критик и исправление работают через реальный API; обнаружение не гарантируется.")
     if demo:
         notes.append("ДЕМО: ответы монтажёра и проверяющего зашиты в код, ошибка в заголовке внесена специально. LLM не вызывались, это показ цикла, а не работы моделей.")
-    elif data.get("mode") == "live":
+    elif mode == "scripted":
+        notes.append("СЦЕНАРНЫЕ ОТВЕТЫ: вместо OpenRouter ответы монтажёра и проверяющего подставил scripts/form_check.py. "
+                     "Код цикла, клиента, бюджета и отчёта настоящий, решения ролей — нет. Это проверка формы и веток "
+                     "остановки, а не работы моделей; в оценку такой запуск не входит.")
+    elif mode == "live":
         # Не утверждаем, что модели ответили: запуск мог упасть до первого ответа.
         used = data.get("models") or {}
         names = "; ".join(f"{role}: {used[key]}" for role, key in (("монтажёр", "planner"), ("проверяющий", "reviewer")) if used.get(key))
@@ -365,14 +373,14 @@ def render_report(run_dir, frames=None, path=None):
     if journal is None:
         notes.append("Подробный журнал (events.json) отсутствует: шаги восстановлены по сохранённым plan/review, "
                      "проверки кодом помечены «нет данных».")
-    body = (f'<h1>CutCraft — история запуска</h1><aside class="{"demo" if demo else "live"}">{"<br>".join(esc(n) for n in notes)}</aside>'
+    body = (f'<h1>CutCraft — история запуска</h1><aside class="{"live" if mode == "live" else "demo"}">{"<br>".join(esc(n) for n in notes)}</aside>'
             f'<dl><dt>Задание</dt><dd>{esc(data.get("task", "нет данных"))}</dd>'
-            f'<dt>Режим</dt><dd>{"демо" if demo else esc(data.get("mode", "нет данных"))}</dd>'
+            f'<dt>Режим</dt><dd>{esc(MODES.get(mode, mode or "нет данных"))}</dd>'
             f'<dt>Статус</dt><dd><b>{esc(status or "нет данных")}</b> — {esc(STATUSES.get(status, "нет данных"))}</dd>'
             f'<dt>Время</dt><dd>{esc((files["status"] or {}).get("seconds", "нет данных"))} с на весь запуск</dd>'
             + (f'<dt>Запуск</dt><dd>{esc(files["run"]["run_id"])}</dd>' if (files["run"] or {}).get("run_id") else "")
             + '</dl>'
-            f'<h2>Шаги</h2>{render_steps(events, files, demo)}<h2>Решения проверяющего</h2>{render_reviews(files)}'
+            f'<h2>Шаги</h2>{render_steps(events, files, mode)}<h2>Решения проверяющего</h2>{render_reviews(files)}'
             f'{render_diff(files)}{render_storyboard(files, frames)}<h2>Итог</h2>{render_outcome(files, events)}'
             f'{render_metrics(run_dir, files["run"])}')
     (Path(path) if path else run_dir / "report.html").write_text(f'<!doctype html><html lang="ru"><meta charset="utf-8">'

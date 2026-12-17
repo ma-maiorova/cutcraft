@@ -15,6 +15,7 @@
 <p class="lead">План короткого ролика из подготовленного видео. Монтажёр выбирает три фрагмента и пишет к ним заголовки,
 проверяющий сверяет их с речью и кадрами. При замечаниях монтажёр один раз исправляет план, после чего выдаётся итоговый статус.</p>
 <p id="demo-note" class="notice warn" hidden>Демо: ответы ролей зашиты в код, модели не вызываются. Показан ход цикла, а не работа моделей.</p>
+<p id="scripted-note" class="notice warn" hidden>Проверка формы: вместо OpenRouter отвечает сценарий из задания (scripts/form_check.py). Код цикла, бюджета и отчёта настоящий, ответы ролей — нет.</p>
 <p id="problem" class="notice error" hidden></p>
 
 <section id="login" hidden>
@@ -36,7 +37,7 @@
     <textarea id="task" rows="4" maxlength="4000" required></textarea>
     <div class="actions">
       <button id="submit" type="submit">Запустить</button>
-      <span class="hint">Живой запуск занимает 1–5 минут: 2–4 запроса к бесплатным моделям.</span>
+      <span id="live-hint" class="hint" hidden>Живой запуск занимает 1–5 минут: 2–4 запроса к бесплатным моделям.</span>
     </div>
     <p id="form-error" class="error" hidden></p>
   </form>

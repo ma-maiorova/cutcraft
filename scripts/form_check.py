@@ -2,7 +2,8 @@
 
 Сервис, очередь, RunContext, метрики и отчёт работают как на стенде; подменён только HTTP-транспорт клиента
 (model_client.request_json). Сценарий выбирается словом в задании, например «… сценарий:таймаут».
-Запуски пишутся в output/form_check/, в отчёте модель — form-check/scripted:free.
+Запуски пишутся в output/form_check/ с mode=scripted, модель в run.json и отчёте — form-check/scripted:free.
+Такие запуски не выдаются за живые: rating_kit и experiment.py принимают только mode=live.
 
   python3 scripts/form_check.py [--port 8010] [--access-code КОД]
 
@@ -11,6 +12,7 @@
   сценарий:доработка       замечание к scene_2, доработка, повторная проверка   accepted
   сценарий:замечание       замечание осталось после доработки                   needs_human_review
   сценарий:без-изменений   монтажёр вернул план без изменений                   needs_human_review
+  сценарий:пояснение       на replace_segment изменено только selection_reason  needs_human_review, без повторной проверки
   сценарий:человек         проверяющий сразу передаёт сцену человеку            needs_human_review
   сценарий:ошибка-ответа   проверяющий вернул не JSON                           failed / invalid_model_output
   сценарий:таймаут         модель не ответила вовремя                           failed / model_timeout
@@ -42,6 +44,7 @@ SCENARIOS = {
     "доработка": ["plan", "revise_2", "revised", "accept_pending"],
     "замечание": ["plan", "revise_2", "revised", "revise_pending"],
     "без-изменений": ["plan", "revise_2", "same"],
+    "пояснение": ["plan", "replace_2", "reason_only"],
     "человек": ["plan", "human_3"],
     "ошибка-ответа": ["plan", "broken"],
     "таймаут": ["timeout"],
@@ -111,6 +114,10 @@ class Script:
             return envelope("Вот моя оценка: всё отлично!")
         if step in ("plan", "same"):
             return envelope(self.plan)
+        if step == "reason_only":  # проверяющий selection_reason не видит: правки для него нет
+            revised = json.loads(json.dumps(self.plan))
+            revised["scenes"][1]["selection_reason"] = "Другое пояснение к той же сцене"
+            return envelope(revised)
         if step == "revised":
             revised = json.loads(json.dumps(self.plan))
             revised["scenes"][1]["caption"] = revised["scenes"][1]["source_quote"][:90]
@@ -122,6 +129,12 @@ class Script:
                 item(s["scene_id"]) if n != 1 else
                 item(s["scene_id"], "revise_caption", "Подпись обрывает мысль спикера", s["source_quote"][:120],
                      "Взять формулировку ближе к речи")
+                for n, s in enumerate(scenes)]})
+        if step == "replace_2":
+            return envelope({"schema_version": "1.0", "items": [
+                item(s["scene_id"]) if n != 1 else
+                item(s["scene_id"], "replace_segment", "Фрагмент не отвечает на задание", s["source_quote"][:120],
+                     "Взять фрагмент, где прямо сказано о цели программы")
                 for n, s in enumerate(scenes)]})
         if step == "accept_pending":
             return envelope({"schema_version": "1.0", "items": [item(scenes[1]["scene_id"])]})
@@ -156,7 +169,7 @@ def main(argv=None):
     parser.add_argument("--port", type=int, default=8010)
     parser.add_argument("--access-code", default="")
     args = parser.parse_args(argv)
-    config = service.Config(demo=False, access_code=args.access_code, runs=ROOT / "output/form_check", limits=Limits())
+    config = service.Config(scripted=True, access_code=args.access_code, runs=ROOT / "output/form_check", limits=Limits())
     svc, patches = scripted(config)
     svc.start()
     server = service.Server(("127.0.0.1", args.port), svc)

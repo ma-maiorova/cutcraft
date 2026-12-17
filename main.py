@@ -239,11 +239,15 @@ class Journal:
 
 
 def run(task, catalog_path, out, demo=False, *, controlled_defect=False, limits=None, run_id=None,
-        source_id=None, prepared=False):
+        source_id=None, prepared=False, scripted=False):
     """Один запуск цикла. Возвращает итоговый статус. При ошибке сохраняет историю, failed с кодом и пояснением,
-    частичный отчёт и пробрасывает исключение. prepared=True — папку с run.json в очереди создал сервис."""
-    if controlled_defect and demo:
+    частичный отчёт и пробрасывает исключение. prepared=True — папку с run.json в очереди создал сервис.
+    scripted=True — HTTP-транспорт клиента подменён сценарием (scripts/form_check.py): mode в run.json — scripted,
+    такой запуск не выдаётся за живой и не входит в оценку."""
+    if controlled_defect and (demo or scripted):
         raise ValueError("Контрольный дефект доступен только для реальных API-вызовов")
+    if demo and scripted:
+        raise ValueError("Демо и сценарные ответы не совмещаются")
     catalog_path, out = Path(catalog_path), Path(out)
     run_id = run_id or (out.name if RUN_ID.fullmatch(out.name) else new_run_id())
     if not RUN_ID.fullmatch(run_id):
@@ -254,7 +258,7 @@ def run(task, catalog_path, out, demo=False, *, controlled_defect=False, limits=
     else:
         out.mkdir(parents=True, exist_ok=False)
     started = time.monotonic()
-    mode = "demo" if demo else "live"
+    mode = "demo" if demo else "scripted" if scripted else "live"
     limits = limits or Limits()
     context = RunContext(run_id, JsonlMetrics(out / "metrics"), limits)
     record = RunRecord(out, run_id=run_id, mode=mode, task=task, source_id=source_id,

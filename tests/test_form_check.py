@@ -20,6 +20,7 @@ EXPECTED = {
     "доработка": ("accepted", None, None, 4, 0),
     "замечание": ("needs_human_review", None, None, 4, 0),
     "без-изменений": ("needs_human_review", None, None, 3, 0),
+    "пояснение": ("needs_human_review", None, None, 3, 0),
     "человек": ("needs_human_review", None, None, 2, 0),
     "ошибка-ответа": ("failed", "invalid_model_output", "review", 2, 0),
     "таймаут": ("failed", "model_timeout", "plan", 1, 0),
@@ -37,7 +38,7 @@ class FormCheckTests(unittest.TestCase):
         clock = patch.object(model_client, "time", SimpleNamespace(monotonic=time.monotonic, sleep=lambda _: None))
         clock.start()
         self.addCleanup(clock.stop)
-        svc, patches = form_check.scripted(Config(runs=Path(tmp.name)))
+        svc, patches = form_check.scripted(Config(runs=Path(tmp.name), scripted=True))
         for p in reversed(patches):
             self.addCleanup(p.stop)
         svc.start()
@@ -69,6 +70,13 @@ class FormCheckTests(unittest.TestCase):
                 self.assertIsNotNone(run["report_url"])
                 record = json.loads((Path(tmp.name) / run_id / "run.json").read_text(encoding="utf-8"))
                 self.assertEqual(record["models"], {"planner": form_check.MODEL_ID, "reviewer": form_check.MODEL_ID})
+                self.assertEqual((run["mode"], record["mode"]), ("scripted", "scripted"))
+                request = json.loads((Path(tmp.name) / run_id / "request.json").read_text(encoding="utf-8"))
+                self.assertEqual(request["mode"], "scripted")
+                page = (Path(tmp.name) / run_id / "report.html").read_text(encoding="utf-8")
+                self.assertIn("СЦЕНАРНЫЕ ОТВЕТЫ", page)
+                self.assertNotIn("Живой запуск", page)
+                self.assertEqual((Path(tmp.name) / run_id / "plan_1.json").exists(), name in ("доработка", "замечание"))
 
 
 if __name__ == "__main__":

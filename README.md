@@ -183,7 +183,7 @@ python3 -m unittest discover -s tests -v
 python3 main.py --demo
 ```
 
-Демо проходит цикл на фиксированных ответах без ключа и показывает механику, а не работу моделей. Форму и ветки остановки (доработка, оставшееся замечание, план без изменений, передача человеку, невалидный ответ, таймаут, лимит повторов) проверяет `python3 scripts/form_check.py` на сценарных ответах. Живые проверки отдельных ролей: `scripts/check_planner_live.py` и `scripts/check_reviewer_live.py`, [результаты монтажёра](docs/evidence/planner/README.md) и [проверяющего](docs/evidence/reviewer/README.md). Перед PR — [skill проверки](.agents/skills/cutcraft-pr-preflight/SKILL.md).
+Демо проходит цикл на фиксированных ответах без ключа и показывает механику, а не работу моделей. Форму и ветки остановки (доработка, оставшееся замечание, план без изменений, правка одного пояснения, передача человеку, невалидный ответ, таймаут, лимит повторов) проверяет `python3 scripts/form_check.py` на сценарных ответах, такие запуски помечены `mode: "scripted"`. Живые проверки отдельных ролей: `scripts/check_planner_live.py` и `scripts/check_reviewer_live.py`, [результаты монтажёра](docs/evidence/planner/README.md) и [проверяющего](docs/evidence/reviewer/README.md). Перед PR — [skill проверки](.agents/skills/cutcraft-pr-preflight/SKILL.md).
 
 ## Команда
 

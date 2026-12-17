@@ -12,6 +12,7 @@ const RESULTS = {
   accepted: "план принят проверяющим", demo_accepted: "план принят (демо)",
   needs_human_review: "нужна проверка человеком", failed: "запуск завершился ошибкой",
 };
+const MODES = {demo: "демо", scripted: "сценарные ответы", live: "live"};
 const VERIFICATION = {
   verified: "текст сверен на слух", partial: "текст сверен частично", unverified: "текст не сверен на слух",
 };
@@ -181,9 +182,11 @@ async function openApp() {
 async function start() {
   try {
     const health = await api("/health");
-    $("mode").textContent = health.mode === "demo" ? "демо" : "live";
+    $("mode").textContent = MODES[health.mode] || health.mode;
     $("mode").classList.add(health.mode);
     show("demo-note", health.mode === "demo");
+    show("scripted-note", health.mode === "scripted");
+    show("live-hint", health.mode === "live");
     setText("problem", health.problem ? "Запуски сейчас недоступны: " + health.problem : "");
   } catch (error) {
     setText("problem", "Сервис не отвечает: " + error.message);

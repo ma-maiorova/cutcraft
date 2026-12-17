@@ -140,7 +140,7 @@ JSON Schema Draft 2020-12 описывает форму и обязательн�
 |---|---|
 | `run_id` | `[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}`; сервис — `ГГГГММДД-ЧЧММСС-xxxxxx`, эксперимент — `<experiment_id>-<case_id>-r<повтор>` |
 | `state` | `queued` (только сервис), `running`, `finished` |
-| `mode` | `demo` или `live` |
+| `mode` | `demo` — фиксированные ответы ролей; `live` — запросы к OpenRouter; `scripted` — сценарные ответы `scripts/form_check.py` вместо HTTP. В эксперимент и оценку входит только `live` |
 | `task`, `source_id`, `catalog_path`, `catalog_sha256` | вход; SHA-256 — байты файла каталога |
 | `models` | `{"planner", "reviewer"}` — ID из конфигурации; в демо `null` |
 | `limits` | лимиты контекста |

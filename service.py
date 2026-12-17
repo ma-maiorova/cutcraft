@@ -68,6 +68,7 @@ class ApiError(Exception):
 @dataclass
 class Config:
     demo: bool = False
+    scripted: bool = False  # scripts/form_check.py: сценарные ответы вместо OpenRouter
     access_code: str = ""
     sources: Path = ROOT / "data/sources"
     runs: Path = ROOT / "output/service"
@@ -111,6 +112,7 @@ class Service:
 
     def __init__(self, config):
         self.config = config
+        self.mode = "demo" if config.demo else "scripted" if config.scripted else "live"
         self.sources, self.source_problems = load_sources(config.sources)
         self.runs = Path(config.runs)
         self.runs.mkdir(parents=True, exist_ok=True)
@@ -168,7 +170,7 @@ class Service:
             raise ApiError(400, "invalid_request", str(exc)) from None
         if self.problem:
             raise ApiError(503, "service_unavailable", self.problem)
-        mode = "demo" if self.config.demo else "live"
+        mode = self.mode
         with self.lock:
             if len(self.waiting) >= self.config.queue_limit:
                 raise ApiError(429, "queue_full", "Очередь заполнена, попробуйте через минуту", {"Retry-After": "60"})
@@ -206,7 +208,7 @@ class Service:
             source = self.sources[request["source_id"]]
             status = orchestrator.run(request["task"], source["catalog_path"], run_dir, request["mode"] == "demo",
                                       run_id=run_id, source_id=request["source_id"], prepared=True,
-                                      limits=self.config.limits)
+                                      limits=self.config.limits, scripted=request["mode"] == "scripted")
             print(f"{run_id}: {status}", file=sys.stderr, flush=True)
         except Exception as exc:
             print(f"{run_id}: {orchestrator.safe_message(exc)}", file=sys.stderr, flush=True)
@@ -252,7 +254,7 @@ class Service:
         return [self.public(run_id) for _, run_id in sorted(runs, reverse=True)[:limit]]
 
     def health(self):
-        return {"status": "ok" if not self.problem else "degraded", "mode": "demo" if self.config.demo else "live",
+        return {"status": "ok" if not self.problem else "degraded", "mode": self.mode,
                 "ready": self.problem is None, "problem": self.problem, "auth_required": bool(self.config.access_code),
                 "queue": len(self.waiting), "limits": self.config.limits.as_dict()}
 
