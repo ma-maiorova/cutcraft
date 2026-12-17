@@ -43,10 +43,10 @@ class ExperimentTests(unittest.TestCase):
         self.root = Path(tempfile.mkdtemp(dir=self.tmp.name)) / "exp"
         catalog = json.loads((self.bundle / "sources/open-culture-voices/catalog.json").read_text())
         segments = {s["segment_id"]: s for s in catalog["segments"]}
-        self.plan = {"schema_version": "1.0", "scenes": [
+        self.plan = {"schema_version": "1.1", "scenes": [
             {"scene_id": f"scene_{n}", "segment_id": sid, "source_start": segments[sid]["start"],
              "source_end": segments[sid]["end"], "caption": f"Caption {n}", "source_quote": segments[sid]["transcript"],
-             "selection_reason": "Сценарный выбор"} for n, sid in enumerate(("s4", "s5", "s10"), 1)]}
+             "selection_reason": "Сценарный выбор"} for n, sid in enumerate(("s4", "s5", "s11"), 1)]}
         self.review = {"schema_version": "1.0", "items": [
             {"scene_id": s["scene_id"], "decision": "accept", "issue": "", "evidence": "", "requested_change": ""}
             for s in self.plan["scenes"]]}
@@ -54,7 +54,10 @@ class ExperimentTests(unittest.TestCase):
         settings.start()
         self.addCleanup(settings.stop)
         # Модели в run.json берутся из окружения: тест не должен зависеть от локального .env.
-        env = patch.dict("os.environ", {"TEXT_MODEL_NAME": "test:free", "VISION_MODEL_NAME": "test:free"})
+        env = patch.dict("os.environ", {
+            "TEXT_MODEL_NAME": "test:free", "VISION_MODEL_NAME": "test:free",
+            "CUTCRAFT_CODE_REVISION": "test-revision",  # Сценарные запуски из ZIP без .git.
+        })
         env.start()
         self.addCleanup(env.stop)
 
@@ -180,6 +183,13 @@ class ExperimentTests(unittest.TestCase):
                          (2, {"accepted": 1, "failed": 1}, {"invalid_model_output": 1}))
         quality = summary["quality"]
         self.assertEqual((quality["variants"]["baseline"]["usable"], quality["variants"]["verified"]["usable"]), (2, 1))
+        self.assertEqual(quality["variants"]["verified"]["usable_share"], experiment.share(1, 2))
+        self.assertEqual(quality["variants"]["verified"]["rated_share"], experiment.share(1, 1))
+        for pair in quality["pair_rows"]:
+            before, after = pair["baseline_cost"], pair["verified_cost"]
+            self.assertEqual((before["chat_attempts"], after["chat_attempts"]), (1, 2))
+            self.assertLessEqual(before["duration_ms"], after["duration_ms"])
+            self.assertLessEqual(before["known_total_tokens"], after["known_total_tokens"])
         rows = {p["case_id"]: p for p in quality["pair_rows"]}
         self.assertEqual(rows["open-culture-voices_1"]["comparison"], "same_usable")
         # Цепочка case_id → repeat → run_id → план и SHA-256 → sample_id → оценки → согласование.

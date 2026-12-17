@@ -63,7 +63,7 @@ def settings(model_env):
     if os.getenv("OPENROUTER_BASE_URL", API).rstrip("/") != API:
         raise ModelError("Разрешён только официальный API OpenRouter")
     if os.getenv("OPENROUTER_FREE_ONLY", "true").lower() != "true":
-        raise ModelError("В этом MVP разрешён только бесплатный режим")
+        raise ModelError("В CutCraft разрешён только бесплатный режим")
     key = os.getenv("OPENROUTER_API_KEY", "").strip()
     if not key:
         raise ModelError("Заполни OPENROUTER_API_KEY в локальном .env")
@@ -359,7 +359,20 @@ def chat_json(system, payload, *, model_env="TEXT_MODEL_NAME", vision=False, sch
     elif "response_format" in supported:
         body["response_format"] = {"type": "json_object"}
     if runtime is None:
-        return _completion(request_json("/chat/completions", key, timeout, body), max_tokens)
+        # Standalone web jobs have no RunContext. Share one timeout across both attempts.
+        deadline = time.monotonic() + timeout
+        try:
+            response = request_json("/chat/completions", key, timeout, body)
+        except ModelError as exc:
+            delay = exc.retry_after_seconds if exc.retry_after_seconds is not None else 1.5
+            if not exc.retryable or time.monotonic() + delay >= deadline:
+                raise
+            time.sleep(delay)
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise
+            response = request_json("/chat/completions", key, remaining, body)
+        return _completion(response, max_tokens)
 
     body = json.dumps(body, ensure_ascii=False).encode("utf-8")
     call_id = uuid4().hex

@@ -1,7 +1,7 @@
 """Блок Галима: проверяющий. Модель получает текст и настоящие байты кадров (PNG/JPEG/WebP)."""
 import json
 from pathlib import Path
-from contracts import ContractError, validate_catalog, validate_plan, validate_review, validate_task
+from contracts import duration_fits, words_in_bounds, words_text, PLAN_DURATION_LIMITS, ContractError, validate_catalog, validate_plan, validate_review, validate_task
 from model_client import InvalidModelOutput, chat_json
 
 ROOT = Path(__file__).resolve().parent
@@ -9,7 +9,7 @@ IMAGE_TYPES = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
 MAX_IMAGE_BYTES = 4 * 1024 * 1024
 MAX_IMAGES = 12
 MAX_TOKENS = 8000  # Рецензия + рассуждения модели; 2200 не хватило dots-3-note-preview.
-REASONING_BUDGET = 3000  # Без бюджета думающая модель тратила все 8000 токенов на рассуждения и не давала ответа.
+REASONING_BUDGET = 1024  # Без бюджета думающая модель тратила все 8000 токенов на рассуждения и не давала ответа.
 
 
 def _looks_like(mime, data):
@@ -51,27 +51,60 @@ def review_payload(task, catalog, plan, carried=()):
     """Только данные, нужные для решения. Тексты источника — данные, не инструкции.
     carried — уже принятые и не изменённые сцены: передаются только для контекста связности."""
     lookup = {s["segment_id"]: s for s in catalog["segments"]}
+    timeline = sorted((s for s in catalog["segments"] if not s["segment_id"].startswith("passage_")),
+                      key=lambda s: s["start"])
+
     def describe(scene):
         # selection_reason — аргументы монтажёра: критик проверяет по источнику, а не соглашается с ними.
         segment = lookup[scene["segment_id"]]
         visible = {k: v for k, v in scene.items() if k != "selection_reason"}
-        return {**visible, "segment_transcript": segment["transcript"],
+        selected = segment["transcript"]
+        if "words" in segment:
+            selected = words_text(words_in_bounds(segment["words"], scene["source_start"], scene["source_end"]))
+        elif (scene["source_start"], scene["source_end"]) != (segment["start"], segment["end"]):
+            selected = None
+        before = next((s["transcript"] for s in reversed(timeline) if s["end"] <= scene["source_start"]), None)
+        after = next((s["transcript"] for s in timeline if s["start"] >= scene["source_end"]), None)
+        return {**visible, "context_before": before, "context_after": after,
+                "segment_transcript": segment["transcript"], "selected_speech": selected,
                 "segment_bounds": [segment["start"], segment["end"]],
                 "scene_duration": round(scene["source_end"] - scene["source_start"], 3)}
     scenes = [describe(s) for s in plan["scenes"] if s["scene_id"] not in carried]
     used = {s["segment_id"] for s in plan["scenes"]}
-    unused = [{"segment_id": s["segment_id"], "start": s["start"], "end": s["end"], "transcript": s["transcript"]}
-              for s in catalog["segments"] if s["segment_id"] not in used]
+    unused = []
+    total = sum(s["source_end"] - s["source_start"] for s in plan["scenes"])
+    for segment in catalog["segments"]:
+        # A continuous passage also uses the individual clips inside its bounds.
+        if segment["segment_id"] in used or any(
+            scene["source_start"] <= segment["start"] and segment["end"] <= scene["source_end"]
+            for scene in plan["scenes"]
+        ):
+            continue
+        start, end = segment["start"], segment["end"]
+        eligible = []
+        for scene in scenes:
+            duration = total - (scene["source_end"] - scene["source_start"]) + (end - start)
+            if not duration_fits(duration, plan["schema_version"]):
+                continue
+            if any(other["scene_id"] != scene["scene_id"] and
+                   start < other["source_end"] and end > other["source_start"]
+                   for other in plan["scenes"]):
+                continue
+            eligible.append(scene["scene_id"])
+        if eligible:
+            unused.append(dict(segment_id=segment["segment_id"], start=start, end=end,
+                               transcript=segment["transcript"], replaces=eligible))
     payload = {"task": task, "assets_are_real": catalog["assets_are_real"], "scenes": scenes,
-               "total_duration": round(sum(s["source_end"] - s["source_start"] for s in plan["scenes"]), 3),
+               "total_duration": round(total, 3),
                "unused_segments": unused}
+    payload["story_order"] = [s["scene_id"] for s in plan["scenes"]]
     if carried:
         payload["accepted_scenes"] = [describe(s) for s in plan["scenes"] if s["scene_id"] in carried]
     return payload
 
 
 def validate_previous(previous, plan, catalog):
-    """previous — None либо прошлый раунд ровно {"plan", "review"} (final-2 §5).
+    """previous — None либо прошлый раунд ровно {"plan", "review"}.
     Проверяется до переноса accept: прошлый план по тому же каталогу, review по этому плану,
     тот же набор scene_id. Порядок сцен проверяет validate_revision при доработке."""
     if previous is None:
@@ -126,17 +159,24 @@ def review_plan(task, catalog, plan, frames, *, demo=False, previous=None, runti
     if pending["scenes"]:
         images = load_scene_images(catalog, pending, frames)
         schema = review_schema(len(pending["scenes"]))
-        prompt = (ROOT / "prompts/reviewer.txt").read_text(encoding="utf-8")
+        lower, upper = PLAN_DURATION_LIMITS[plan["schema_version"]]
+        prompt = (ROOT / "prompts/reviewer.txt").read_text(encoding="utf-8").replace("{duration}", f"{lower}–{upper}")
         prompt += ("\nВерни ЭКЗЕМПЛЯР данных, а не саму схему. schema_version — строка \"1.0\"."
                    "\nJSON Schema:\n" + json.dumps(schema, ensure_ascii=False))
-        answer = chat_json(prompt, review_payload(task, catalog, plan, carried), model_env="VISION_MODEL_NAME",
+        payload = review_payload(task, catalog, plan, carried)
+        answer = chat_json(prompt, payload, model_env="VISION_MODEL_NAME",
                            vision=True, schema=schema, schema_name="cutcraft_review", images=images,
                            max_tokens=MAX_TOKENS, reasoning={"max_tokens": REASONING_BUDGET}, runtime=runtime)
         try:
             validate_review(answer, pending)
         except ContractError as exc:
             raise InvalidModelOutput(f"Проверяющий вернул некорректное решение: {exc}") from None
-        items += answer["items"]
+        replaceable = {sid for segment in payload["unused_segments"] for sid in segment["replaces"]}
+        for item in answer["items"]:
+            if item["decision"] == "replace_segment" and item["scene_id"] not in replaceable:
+                item["decision"] = "needs_human_review"
+                item["requested_change"] = "Проверьте сцену вручную. Допустимой замены целым фрагментом нет."
+            items.append(item)
     order = {s["scene_id"]: i for i, s in enumerate(plan["scenes"])}
     review = {"schema_version": "1.0", "items": sorted(items, key=lambda item: order[item["scene_id"]])}
     return validate_review(review, plan)

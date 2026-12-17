@@ -27,9 +27,9 @@ def answer(value, usage=USAGE):
     return {"model": "provider/actual:free", "choices": [{"message": {"content": content}}], "usage": usage}
 
 
-def plan_for(catalog, ids=("s4", "s5", "s10")):
+def plan_for(catalog, ids=("s4", "s5", "s11")):
     segments = {s["segment_id"]: s for s in catalog["segments"]}
-    return {"schema_version": "1.0", "scenes": [
+    return {"schema_version": "1.1", "scenes": [
         {"scene_id": f"scene_{n}", "segment_id": sid, "source_start": segments[sid]["start"],
          "source_end": segments[sid]["end"], "caption": f"Caption {n}", "source_quote": segments[sid]["transcript"],
          "selection_reason": "Сценарный выбор для теста"} for n, sid in enumerate(ids, 1)]}
@@ -152,6 +152,13 @@ class OrchestrationTests(unittest.TestCase):
         usage = run_file["usage"]
         self.assertEqual((usage["model_attempts"], usage["metadata_requests"], usage["total_tokens"]), (2, 1, 240))
         self.assertTrue(usage["tokens_complete"])
+        snapshot = self.read("metrics.json")
+        self.assertEqual(snapshot["run_id"], run_file["run_id"])
+        self.assertEqual(snapshot["totals"]["known_total_tokens"], 240)
+        self.assertEqual(snapshot["totals"]["chat_attempts"], 2)
+        self.assertEqual(snapshot["totals"]["result_status"], "accepted")
+        self.assertEqual(len(snapshot["http_requests"]), 1)
+        self.assertEqual(len(snapshot["stages"]), 5)
         metadata = read_metrics(self.out / "metrics", "model_metadata")
         self.assertEqual([(m["stage"], m["http_status"], m["outcome"]) for m in metadata], [("plan", 200, "success")])
         self.assertFalse((self.out / "plan_1.json").exists())
@@ -185,6 +192,18 @@ class OrchestrationTests(unittest.TestCase):
         self.assertEqual(status, "needs_human_review")
         self.assertEqual(len(self.calls()), 2)
         self.assertEqual(self.read("run.json")["revisions"], 0)
+
+    def test_studio_keeps_initial_draft_after_invalid_revision(self):
+        script = Script([models(), chat(review(self.ids, {"scene_2": "revise_caption"})),
+                         chat({"schema_version": "1.1", "scenes": []})])
+        with patch("main.choose_timed_plan", return_value=self.plan), patch(
+                "model_client.request_json", side_effect=script):
+            status = run(TASK, CATALOG, self.out, continuous=True)
+        self.assertFalse(script.steps)
+        self.assertEqual(status, "needs_human_review")
+        self.assertEqual(self.read("run.json")["artifacts"]["final_plan"], "plan_0.json")
+        self.assertFalse((self.out / "plan_1.json").exists())
+        self.assertIn("Сохранён исходный план", (self.out / "report.html").read_text())
 
     def test_unchanged_revision_is_not_rechecked(self):
         status, _ = self.go([models(), chat(self.plan), chat(review(self.ids, {"scene_2": "revise_caption"})),
@@ -256,7 +275,7 @@ class OrchestrationTests(unittest.TestCase):
         caption = json.loads(json.dumps(self.plan))
         caption["scenes"][1]["caption"] = "Various perspectives on open culture"
         bounds = json.loads(json.dumps(self.plan))
-        bounds["scenes"][1].update(source_end=40.0, source_quote="With Open Culture Voices")
+        bounds["scenes"][1].update(source_end=41.5, source_quote="With Open Culture Voices")
         replaced = json.loads(json.dumps(self.plan))
         replaced["scenes"][1].update(segment_id="s7", source_start=segments["s7"]["start"],
                                      source_end=segments["s7"]["end"], source_quote=segments["s7"]["transcript"],

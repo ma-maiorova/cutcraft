@@ -27,8 +27,8 @@ STEPS = [("input", None, "Вход и каталог"), ("plan", 0, "Монта�
          ("review", 1, "Повторная проверка"), ("finish", None, "Результат")]
 STEP_ACTORS = {"input": "code", "plan": "planner", "plan_check": "code", "review": "reviewer",
                "revise": "planner", "revision_check": "code", "finish": "code", "controlled_defect": "code"}
-# Где лежали каталоги до появления catalog_path; последний — снимок, на котором записаны прогоны docs/evidence/real_video.
-CATALOG_GUESSES = ("data/catalog.json", "examples/catalog.json", "docs/evidence/real_video/catalog_1a8be59/catalog.json")
+# Где лежали каталоги до появления catalog_path; последний снимок нужен для отчётов до перенумерации сегментов.
+CATALOG_GUESSES = ("data/catalog.json", "examples/catalog.json", "data/compat/catalog_1a8be59/catalog.json")
 STEP_OUTPUTS = {("input", None): ["input.json"], ("plan_check", 0): ["plan_0.json"], ("review", 0): ["review_0.json"],
                 ("revision_check", 1): ["plan_1.json"], ("review", 1): ["review_1.json"]}
 esc = lambda v: html.escape(str(v))
@@ -104,7 +104,7 @@ def summary(stage, iteration, files):
     if stage == "plan":
         return "Задание и весь каталог: таймкоды и транскрипт, без кадров", scenes_line(plan)
     if stage == "plan_check":
-        return "Черновик плана монтажёра", "сегменты существуют, границы, 20–30 с, дословные цитаты"
+        return "Черновик плана монтажёра", "сегменты существуют, границы, общая длительность по версии плана, дословные цитаты"
     if stage == "review":
         return ("Сцены с транскриптом своих фрагментов, неиспользованные фрагменты и кадры; обоснование монтажёра скрыто",
                 decisions_line(iteration, review))
@@ -120,7 +120,9 @@ def scenes_line(plan):
     if not plan:
         return "нет данных"
     total = sum(s["source_end"] - s["source_start"] for s in plan["scenes"])
-    return f"{len(plan['scenes'])} сцены, {total:.1f} с"
+    count = len(plan["scenes"])
+    noun = "сцена" if count == 1 else "сцены"
+    return f"{count} {noun}, {total:.1f} с"
 
 
 def review_groups(n, review):
@@ -264,6 +266,8 @@ def render_outcome(files, events):
                f"{note or 'Монтажёр вернул план без изменений'}; замечания первой проверки остались. Автоматический "
                "цикл ограничен одной доработкой. Решение за человеком." if unchanged else
                "Проверяющий сразу передал план человеку, автоматическая доработка не запускалась.")
+        if any(e["stage"] in ("revise", "revision_check") and e["state"] == "error" for e in events):
+            why = "Доработка не прошла проверку. Сохранён исходный план как черновик."
         return f"<p>{why} Оставшиеся замечания:</p><ul>{rows}</ul>"
     if state == "failed":
         # Восстановленное событие finish (без seq) лишь фиксирует ошибку, места сбоя оно не знает.
@@ -308,7 +312,7 @@ def render_metrics(run_dir, run):
         return ""
     lines = []
     if calls:
-        known = [c for c in calls if c.get("usage_available") is True]
+        known = [c for c in calls if c.get("total_tokens") is not None]
         unknown = len(calls) - len(known)
         lines.append(f"Запросов к моделям: {len(calls)}, из них повторов: {sum(1 for c in calls if c.get('attempt', 1) > 1)}; "
                      f"запросов каталога моделей: {len(requests)}.")
@@ -327,7 +331,7 @@ def render_metrics(run_dir, run):
             f'<tr><td>{esc(STAGE_NAMES.get(c.get("stage"), c.get("stage")))}</td><td>{esc(c.get("iteration"))}</td>'
             f'<td>{esc(c.get("attempt"))}</td><td>{esc(c.get("outcome"))}</td><td>{esc(c.get("error_code") or "—")}</td>'
             f'<td>{ms(c.get("duration_ms"))}</td><td>{esc(c.get("timeout_seconds"))} с</td>'
-            f'<td>{esc(c["total_tokens"]) if c.get("usage_available") is True else "неизвестно"}</td>'
+            f'<td>{esc(c["total_tokens"]) if c.get("total_tokens") is not None else "неизвестно"}</td>'
             f'<td>{esc(c.get("actual_model") or "—")}</td></tr>' for c in calls)
         body += ('<div class="scroll"><table><tr><th>Этап</th><th>Раунд</th><th>Попытка</th><th>Исход</th><th>Код</th>'
                  f'<th>Время</th><th>Таймаут</th><th>Токены</th><th>Модель ответа</th></tr>{rows}</table></div>')
@@ -341,7 +345,7 @@ def render_metrics(run_dir, run):
     return f'<h2>Метрики запуска</h2>{body}<p class="k">Записи: run.json, metrics/calls.jsonl, metrics/http_requests.jsonl, metrics/stages.jsonl.</p>'
 
 
-def render_report(run_dir, frames=None, path=None):
+def render_report(run_dir, frames=None, path=None, *, metrics_dir=None):
     run_dir = Path(run_dir)
     names = ("input", "status", "events", "plan_0", "review_0", "plan_1", "review_1", "plan_generated", "controlled_defect", "run")
     files = {n: load(run_dir, f"{n}.json") for n in names}
@@ -357,7 +361,7 @@ def render_report(run_dir, frames=None, path=None):
     if data.get("controlled_defect"):
         notes.append("КОНТРОЛЬНЫЙ ДЕФЕКТ: первую подпись намеренно испортил код после ответа монтажёра. Это не естественная ошибка модели. Критик и исправление работают через реальный API; обнаружение не гарантируется.")
     if demo:
-        notes.append("ДЕМО: ответы монтажёра и проверяющего зашиты в код, ошибка в заголовке внесена специально. LLM не вызывались, это показ цикла, а не работы моделей.")
+        notes.append("ДЕМО: ответы монтажёра и проверяющего заданы кодом. LLM не вызывались, это показ цикла, а не работы моделей.")
     elif mode == "scripted":
         notes.append("СЦЕНАРНЫЕ ОТВЕТЫ: вместо OpenRouter ответы монтажёра и проверяющего подставил scripts/form_check.py. "
                      "Код цикла, клиента, бюджета и отчёта настоящий, решения ролей — нет. Это проверка формы и веток "
@@ -382,7 +386,7 @@ def render_report(run_dir, frames=None, path=None):
             + '</dl>'
             f'<h2>Шаги</h2>{render_steps(events, files, mode)}<h2>Решения проверяющего</h2>{render_reviews(files)}'
             f'{render_diff(files)}{render_storyboard(files, frames)}<h2>Итог</h2>{render_outcome(files, events)}'
-            f'{render_metrics(run_dir, files["run"])}')
+            f'{render_metrics(metrics_dir or run_dir, files["run"])}')
     (Path(path) if path else run_dir / "report.html").write_text(f'<!doctype html><html lang="ru"><meta charset="utf-8">'
         f'<meta name="viewport" content="width=device-width,initial-scale=1"><title>CutCraft</title><style>{CSS}</style><body>{body}</body></html>',
         encoding="utf-8")

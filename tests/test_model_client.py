@@ -110,3 +110,21 @@ class TruncationTests(unittest.TestCase):
                 chat_json("system", {}, max_tokens=10)
         self.assertEqual(ctx.exception.partial, '{"schema')
         self.assertIn("рассуждения: 9", str(ctx.exception))
+
+
+class StandaloneRetryTest(unittest.TestCase):
+    @patch("model_client.time.sleep")
+    @patch("model_client.settings", return_value=("example", "test:free", 120))
+    @patch("model_client.request_json")
+    def test_transient_only(self, request, settings, sleep):
+        models = {"data": [{"id": "test:free", "pricing": {"prompt": "0", "completion": "0"}}]}
+        reply = {"choices": [{"message": {"content": "{}"}}]}
+        request.side_effect = [models, ModelError("503", retryable=True), reply]
+        self.assertEqual(chat_json("test", {}), {})
+        sleep.assert_called_once()
+        self.assertLess(request.call_args.args[2], 120)
+        for error in (ModelError("timeout", code="model_timeout"), ModelError("429"),
+                      ModelError("503", retryable=True, retry_after_seconds=200)):
+            request.side_effect = [models, error]
+            with self.assertRaises(ModelError):
+                chat_json("test", {})

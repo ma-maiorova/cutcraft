@@ -16,7 +16,7 @@ from model_client import load_environment
 from planner import revise_plan
 from reviewer import review_plan
 
-CASES = ROOT / "docs/evidence/reviewer/cases"
+CASES = ROOT / "tests/fixtures/reviewer"
 
 
 def main():
@@ -52,7 +52,7 @@ def main():
     result.update({"text_model": os.getenv("TEXT_MODEL_NAME"), "vision_model": os.getenv("VISION_MODEL_NAME"),
                    "utc": datetime.now(timezone.utc).isoformat(), "seconds": round(time.monotonic() - started, 2),
                    "model_calls": len(steps), "steps": steps,
-                   "start_plan": "docs/evidence/reviewer/cases/plan_lost_caveat.json (controlled defect)"})
+                   "start_plan": "tests/fixtures/reviewer/plan_lost_caveat.json (controlled defect)"})
     save("result.json", result)
     print(f"{result['status']}: {out}")
     return 0 if result["status"] == "accepted" else 1

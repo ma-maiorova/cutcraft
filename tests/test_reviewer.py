@@ -14,7 +14,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 from check_reviewer_live import score
 
 ROOT = Path(__file__).resolve().parents[1]
-CASES = ROOT / "docs/evidence/reviewer/cases"
+CASES = ROOT / "tests/fixtures/reviewer"
 VISION = {"id": "vision:free", "pricing": {"prompt": "0", "completion": "0"},
           "architecture": {"input_modalities": ["text", "image"]}, "supported_parameters": ["response_format"]}
 

@@ -10,7 +10,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from contracts import number, validate_catalog, words_text
+from contracts import MIN_SHORT_SECONDS, number, validate_catalog, words_text
 
 MIN_PHRASE = 6
 MAX_PHRASE = 16
@@ -48,7 +48,7 @@ def source_duration(video):
     return duration
 
 
-def transcribe(video, audio, model, language):
+def transcribe(video, audio, model, language, *, beam_size=5):
     try:
         import numpy as np
         from faster_whisper import WhisperModel
@@ -63,7 +63,7 @@ def transcribe(video, audio, model, language):
     if not samples.size:
         raise IngestError("В аудиодорожке нет отсчётов")
     whisper = WhisperModel(model, device="cpu", compute_type="int8")
-    segments, info = whisper.transcribe(samples, language=language, word_timestamps=True, vad_filter=True)
+    segments, info = whisper.transcribe(samples, beam_size=beam_size, language=language, word_timestamps=True, vad_filter=True)
     transcript = {"model": model, "language": info.language, "duration": info.duration,
                   "segments": [{"start": s.start, "end": s.end, "text": s.text,
                                 "words": [{"start": w.start, "end": w.end, "word": w.word} for w in s.words or ()]}
@@ -113,17 +113,21 @@ def speech_fragments(words):
 
 
 def extract_assets(video, folder, ident, start, end):
-    try:
-        from PIL import Image, ImageChops, ImageStat
-    except ImportError as exc:
-        raise IngestError("Установите зависимости: pip install -r requirements-ingest.txt") from exc
-
     clip = folder / "clips" / f"{ident}.mp4"
     ffmpeg("-ss", str(start), "-i", str(video), "-t", f"{end - start:.6f}",
            "-map", "0:V:0", "-map", "0:a:0",
            "-vf", "scale=w='min(iw,640)':h='min(ih,360)':force_original_aspect_ratio=decrease:force_divisible_by=2,setsar=1",
            "-c:v", "libx264", "-pix_fmt", "yuv420p", "-preset", "veryfast", "-crf", "24",
            "-c:a", "aac", "-b:a", "64k", "-movflags", "+faststart", str(clip))
+
+    return clip.relative_to(folder).as_posix(), extract_frames(video, folder, ident, start, end)
+
+
+def extract_frames(video, folder, ident, start, end):
+    try:
+        from PIL import Image, ImageChops, ImageStat
+    except ImportError as exc:
+        raise IngestError("Установите зависимости: pip install -r requirements-ingest.txt") from exc
 
     frames, samples = [], []
     for index, fraction in enumerate((0.25, 0.75), 1):
@@ -139,14 +143,14 @@ def extract_assets(video, folder, ident, start, end):
     difference = max(ImageStat.Stat(ImageChops.difference(*samples)).mean)
     if difference < 18:
         frames.pop().unlink()
-    return clip.relative_to(folder).as_posix(), [frame.relative_to(folder).as_posix() for frame in frames]
+    return [frame.relative_to(folder).as_posix() for frame in frames]
 
 
 def write_json(path, value):
     path.write_text(json.dumps(value, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
 
-def ingest(video, destination, *, model="large-v3-turbo", language=None, transcript_path=None):
+def ingest(video, destination, *, model="large-v3-turbo", language=None, transcript_path=None, min_duration=MIN_SHORT_SECONDS, studio_mode=False):
     if not video.is_file():
         raise IngestError(f"Не найдено видео: {video}")
     if destination.exists():
@@ -155,31 +159,41 @@ def ingest(video, destination, *, model="large-v3-turbo", language=None, transcr
         if shutil.which(tool) is None:
             raise IngestError(f"Не найден {tool}")
     duration = source_duration(video)
-    if duration < 20:
-        raise IngestError("Исходник короче минимальных 20 секунд для трёх сцен")
+    if duration < min_duration:
+        raise IngestError(f"Исходник короче {min_duration} секунд")
     destination.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix=".ingest-", dir=destination.parent) as temporary:
         folder = Path(temporary)
         if transcript_path:
             transcript = json.loads(transcript_path.read_text(encoding="utf-8"))
+        elif studio_mode:
+            # Release Whisper and its native allocations before rendering on small hosts.
+            from concurrent.futures import ProcessPoolExecutor
+            with ProcessPoolExecutor(max_workers=1) as pool:
+                transcript = pool.submit(transcribe, video, folder / "speech.f32", model, language,
+                                         beam_size=1).result()
         else:
             print(f"Распознаём речь: {video.name}", flush=True)
             transcript = transcribe(video, folder / "speech.f32", model, language)
         fragments = list(speech_fragments(list(timed_words(transcript, duration))))
-        lengths = sorted(words[-1]["end"] - words[0]["start"] for words in fragments)
-        if len(lengths) < 3 or sum(lengths[-3:]) < 20:
-            raise IngestError("В трёх самых длинных фрагментах меньше 20 секунд речи или фрагментов меньше трёх")
+        if not fragments or fragments[-1][-1]["end"] - fragments[0][0]["start"] < min_duration - 1e-9:
+            raise IngestError(f"От первой до последней реплики должно пройти минимум {min_duration} секунд")
 
-        print(f"Извлекаем кадры и клипы: {len(fragments)} фрагментов", flush=True)
+        print(f"Готовим каталог: {len(fragments)} фрагментов", flush=True)
         (folder / "frames").mkdir()
-        (folder / "clips").mkdir()
+        if not studio_mode:
+            (folder / "clips").mkdir()
         segments = []
         for index, words in enumerate(fragments, 1):
             ident = f"s{index}"
             start, end = words[0]["start"], words[-1]["end"]
-            clip, frames = extract_assets(video, folder, ident, start, end)
-            segments.append({"segment_id": ident, "start": start, "end": end, "transcript": words_text(words),
-                             "frame_paths": frames, "clip_path": clip, "words": words})
+            segment = {"segment_id": ident, "start": start, "end": end,
+                       "transcript": words_text(words), "words": words}
+            if studio_mode:
+                segment["frame_paths"] = extract_frames(video, folder, ident, start, end)
+            else:
+                segment["clip_path"], segment["frame_paths"] = extract_assets(video, folder, ident, start, end)
+            segments.append(segment)
 
         video_name = "source" + video.suffix.lower()
         catalog = {"schema_version": "1.1", "source_duration": duration, "assets_are_real": True,

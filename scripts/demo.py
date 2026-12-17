@@ -1,4 +1,4 @@
-"""Запуск CutCraft для показа. Результат — одна папка output/<timestamp>: план (report.html) и видео (short.mp4)."""
+"""Локальная проверка CutCraft. Отчёт сохраняется в обоих режимах. Сборка MP4 доступна с --live при наличии исходника."""
 import argparse
 import json
 import os

@@ -1,4 +1,4 @@
-"""Контекст одного запуска final-2: общий срок, лимиты запросов и повторов, этапы, записи попыток.
+"""Контекст одного запуска: общий срок, лимиты запросов и повторов, этапы, записи попыток.
 
 Интерфейс — runtime_protocols.py. Политику повторов решает общий клиент model_client.py: контекст
 до HTTP-запроса проверяет и резервирует бюджет, выдаёт таймаут попытки и ровно один раз сохраняет её исход.
@@ -107,7 +107,8 @@ class RunContext:
         self.limits = limits or Limits()
         self._sink = sink
         self._clock = clock or time.monotonic
-        self._deadline = self._clock() + self.limits.execution_timeout_seconds
+        self.started = self._clock()
+        self._deadline = self.started + self.limits.execution_timeout_seconds
         self._lock = threading.RLock()
         self._scope = None
         self._open = {}
@@ -147,7 +148,8 @@ class RunContext:
             with self._lock:
                 self._scope = None
                 attempts = self.model_attempts - attempts_before
-            record = {"run_id": self.run_id, "stage": stage, "iteration": iteration, "started_at": started_at,
+            record = {"run_id": self.run_id, "span_id": f"{stage}_{iteration}",
+                      "offset_ms": round((started - self.started) * 1000, 1), "stage": stage, "iteration": iteration, "started_at": started_at,
                       "finished_at": utc_now(), "duration_ms": round((self._clock() - started) * 1000, 1),
                       "outcome": "error" if failure is not None else "success",
                       "error_code": error_code(failure, stage), "model_attempts": attempts}
@@ -232,10 +234,10 @@ class RunContext:
     def _count_usage(self, record):
         usage = self._usage
         with self._lock:
-            if record.get("usage_available") is True:
+            if type(record.get("total_tokens")) is int:
                 usage["known"] += 1
                 for key in ("prompt_tokens", "completion_tokens", "total_tokens"):
-                    usage[key] += record[key]
+                    usage[key] += record.get(key) or 0
             else:
                 usage["unknown"] += 1
             if type(record.get("reasoning_tokens")) is int:
