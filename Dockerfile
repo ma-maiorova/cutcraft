@@ -13,6 +13,7 @@ COPY schemas/ schemas/
 COPY examples/ examples/
 COPY data/ data/
 COPY scripts/ scripts/
+COPY web/ web/
 COPY tests/ tests/
 COPY docs/ docs/
 ENTRYPOINT ["python", "scripts/container_entrypoint.py"]
