@@ -59,20 +59,25 @@ python3 scripts/form_check.py              # форма на сценарных 
 
 ## Основные прогоны
 
-Набор `cutcraft_v1` сначала собирается и сверяется с lock, затем прогоняются его natural-случаи с общими лимитами. Каждый запуск — отдельная папка с `run.json`, планами, проверками и метриками; повторный вызов продолжает с незавершённых.
+Набор сначала собирается и сверяется с lock своей версии, затем прогоняются его natural-случаи с общими лимитами. Каждый запуск — отдельная папка с `run.json`, планами, проверками и метриками.
 
 ```bash
-python3 scripts/evaluation_set.py build output/cutcraft_v1
-python3 scripts/experiment.py run output/cutcraft_v1 --root output/experiments/<experiment_id> --experiment-id <experiment_id>
-python3 scripts/experiment.py kit output/experiments/<experiment_id> --raters rater_1 rater_2
-python3 scripts/experiment.py summary output/experiments/<experiment_id> \
-    --ratings output/experiments/<experiment_id>/ratings.json \
-    --adjudications output/experiments/<experiment_id>/adjudications.json
+EXP=main_v1
+DATA="output/sets/$EXP"
+ROOT="output/experiments/$EXP"
+python3 scripts/evaluation_set.py build "$DATA"
+python3 scripts/evaluation_set.py verify "$DATA"
+python3 scripts/experiment.py run "$DATA" --root "$ROOT" --experiment-id "$EXP" --repeats 1
+python3 scripts/experiment.py kit "$ROOT" --raters rater_1 rater_2
+python3 scripts/experiment.py summary "$ROOT" --ratings "$ROOT/ratings.json" --adjudications "$ROOT/adjudications.json"
 ```
 
-- `run` копирует набор в `ROOT/set/`, пишет запуски в `ROOT/runs/<case_id>__r<повтор>/`, `runs.json` и `base.json` с моделями, лимитами, хешами промптов и commit из фактических `run.json`. Если запуски различаются по настройкам или коду, это попадает в `notes`.
-- `kit` собирает `manifest.json` (остаётся у организатора) и `packets/<rater_id>/` для оценщиков без run_id и названий вариантов. Демо-запуски в оценку не попадают.
-- `summary` без оценок считает статусы, неуспешные запуски по кодам, попытки, повторы, токены и длительности. С согласованными оценками добавляет доли пригодных планов baseline и verified и итог каждой пары со ссылкой на run_id и sample_id. Упавший запуск остаётся в знаменателе долей запусков, а его пара — `unavailable`.
+- `run` сверяет набор с `docs/evaluation/<dataset_id>/lock.json` при любом `dataset_id` (другая папка версии — `--set-dir`). Без lock или с изменённым файлом прогон не начинается. Живая серия идёт только из чистого commit.
+- `run` пишет `experiment.json`: набор, SHA-256 `cases.json` и lock, режим, модели, лимиты, хеши промптов, commit, план заданий. Повторный вызов продолжает с невыполненных заданий, только если всё это совпадает; упавшие запуски не перезапускаются. Новые настройки — новый `experiment_id` и новая папка.
+- При `model_unavailable`, `internal_error` или `invalid_input` серия останавливается: следующие запуски упали бы так же. Причина и невыполненные задания — в `experiment.json` и сводке.
+- `run` копирует набор в `ROOT/set/`, пишет запуски в `ROOT/runs/<case_id>__r<повтор>/`, `runs.json` и `base.json` для `rating_kit`.
+- `kit` собирает `manifest.json` (остаётся у организатора) и `packets/<rater_id>/` один раз. Перед выдачей пакеты проверяются на подсказки: run_id, пути и имена файлов прогона, названия вариантов, пояснения монтажёра. Повторный `kit` отказывается, чтобы не создать новые `sample_id`. Демо и сценарные запуски в оценку не попадают.
+- `summary` без оценок считает запланированные, начатые, завершённые и неуспешные запуски, коды ошибок, попытки, повторы, токены и длительности. С согласованными оценками добавляет доли пригодных планов по всем доступным образцам, сравнение полных пар и цепочку `case_id → repeat → run_id → план и SHA-256 → sample_id → оценки → согласование`. Упавший запуск остаётся в знаменателе долей запусков, его пара — `unavailable`.
 
 ## Для защиты
 
